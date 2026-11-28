@@ -4,6 +4,7 @@ public import Lean
 public import Std.Data.HashMap.Lemmas
 public import LeanIntent.Execution
 public import LeanIntent.Execution.Code
+public import LeanIntent.Execution.Worker
 public import LeanIntent.Implementation.Read
 public import LeanIntent.Imported
 public import LeanIntent.Loaded
@@ -342,35 +343,208 @@ end Table
     | throw s!"`main` reaches more than {s.constCount + 1} declarations"
   return reach (fun n => table.getD n []) `main c.name (table.size + 1) == .reached
 
+@[expose] def filterReached (s : Stored) :
+    List Implementation.Constant → Except String (List Implementation.Constant)
+  | [] => .ok []
+  | c :: cs => do
+    let keep ← reachesIn s c
+    let rest ← filterReached s cs
+    return if keep then c :: rest else rest
+
 @[expose] def executableIn (s : Stored) (name root : Name) (targets : List Implementation.Constant) :
     Except String Executable := do
   let entry := s.contains `main
-  let reached ← if entry then targets.filterM (reachesIn s) else pure []
+  let reached ← if entry then filterReached s targets else pure []
   return ⟨name, root, entry, reached⟩
 
-def check (mods : Array Name) (exes : Array (Name × Name)) (strict : Bool := false) :
-    MetaM Report := asking do
+theorem mem_filterReached_iff {s : Stored} :
+    (cs : List Implementation.Constant) → {rs : List Implementation.Constant} →
+    filterReached s cs = .ok rs →
+    ∀ c, c ∈ rs ↔ c ∈ cs ∧ reachesIn s c = .ok true
+  | [], _, h, c => by
+    unfold filterReached at h
+    cases h
+    simp
+  | a :: cs, rs, h, c => by
+    unfold filterReached at h
+    simp only [bind, Except.bind, pure, Except.pure] at h
+    cases ha : reachesIn s a with
+    | error msg => simp [ha] at h
+    | ok b =>
+      simp only [ha] at h
+      cases hcs : filterReached s cs with
+      | error msg => simp [hcs] at h
+      | ok rest =>
+        simp only [hcs] at h
+        have ih := mem_filterReached_iff cs hcs c
+        cases b
+        · simp only [Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h
+          subst h
+          rw [ih]
+          constructor
+          · rintro ⟨hmem, hok⟩
+            exact ⟨List.mem_cons_of_mem _ hmem, hok⟩
+          · rintro ⟨hmem, hok⟩
+            rcases List.mem_cons.mp hmem with rfl | hmem
+            · rw [ha] at hok; cases hok
+            · exact ⟨hmem, hok⟩
+        · simp only [↓reduceIte, Except.ok.injEq] at h
+          subst h
+          simp only [List.mem_cons, ih]
+          constructor
+          · rintro (rfl | ⟨hmem, hok⟩)
+            · exact ⟨.inl rfl, ha⟩
+            · exact ⟨.inr hmem, hok⟩
+          · rintro ⟨rfl | hmem, hok⟩
+            · exact .inl rfl
+            · exact .inr ⟨hmem, hok⟩
+
+theorem mem_executableIn_reaches_iff {s : Stored} {name root : Name}
+    {targets : List Implementation.Constant} {exe : Executable}
+    (h : executableIn s name root targets = .ok exe) (c : Implementation.Constant) :
+    c ∈ exe.reaches ↔ s.contains `main = true ∧ c ∈ targets ∧ reachesIn s c = .ok true := by
+  unfold executableIn at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  cases hent : s.contains `main with
+  | false =>
+    simp only [hent, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h
+    subst h
+    simp
+  | true =>
+    simp only [hent, ↓reduceIte] at h
+    cases hfilt : filterReached s targets with
+    | error msg => simp [hfilt] at h
+    | ok reached =>
+      simp only [hfilt, Except.ok.injEq] at h
+      subst h
+      simpa using mem_filterReached_iff targets hfilt c
+
+theorem executableIn_valid {s : Stored} {req : Request} {exe : Executable}
+    (h : executableIn s req.name req.root req.targets = .ok exe) :
+    validateResponse req exe = .ok exe := by
+  unfold executableIn at h
+  simp only [bind, Except.bind, pure, Except.pure] at h
+  cases hent : s.contains `main with
+  | false =>
+    simp only [hent, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h
+    subst h
+    exact validateResponse_eq_ok_iff.mpr ⟨rfl, rfl, rfl, fun _ => rfl, fun _ hc => nomatch hc⟩
+  | true =>
+    simp only [hent, ↓reduceIte] at h
+    cases hfilt : filterReached s req.targets with
+    | error msg => simp [hfilt] at h
+    | ok reached =>
+      simp only [hfilt, Except.ok.injEq] at h
+      subst h
+      exact validateResponse_eq_ok_iff.mpr
+        ⟨rfl, rfl, rfl, (fun hf => nomatch hf),
+          fun c hc => ((mem_filterReached_iff req.targets hfilt c).mp hc).1⟩
+
+theorem executableIn_matchesOnTargets {s : Stored} {name root : Name}
+    {is : List (Name × Implementation.Constant)} {cls : List Claim}
+    {allTargets : List Implementation.Constant} {e₁ e₂ : Executable}
+    (hsub : ∀ c ∈ targetsFor is cls name, c ∈ allTargets)
+    (h₁ : executableIn s name root (targetsFor is cls name) = .ok e₁)
+    (h₂ : executableIn s name root allTargets = .ok e₂) :
+    MatchesOnTargets is cls e₁ e₂ := by
+  have hfields : ∀ {ts : List Implementation.Constant} {e : Executable},
+      executableIn s name root ts = .ok e →
+      e.name = name ∧ e.root = root ∧ e.entry = s.contains `main := by
+    intro ts e h
+    unfold executableIn at h
+    simp only [bind, Except.bind, pure, Except.pure] at h
+    cases hent : s.contains `main with
+    | false =>
+      simp only [hent, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq] at h
+      subst h
+      exact ⟨rfl, rfl, rfl⟩
+    | true =>
+      simp only [hent, ↓reduceIte] at h
+      cases hfilt : filterReached s ts with
+      | error _ => simp [hfilt] at h
+      | ok _ =>
+        simp only [hfilt, Except.ok.injEq] at h
+        subst h
+        exact ⟨rfl, rfl, rfl⟩
+  obtain ⟨hn₁, hr₁, he₁⟩ := hfields h₁
+  obtain ⟨hn₂, hr₂, he₂⟩ := hfields h₂
+  refine ⟨hn₁.trans hn₂.symm, hr₁.trans hr₂.symm, he₁.trans he₂.symm, fun c hc => ?_⟩
+  have hct : c ∈ targetsFor is cls name := hn₁ ▸ hc
+  rw [mem_executableIn_reaches_iff h₁ c, mem_executableIn_reaches_iff h₂ c]
+  have hca : c ∈ allTargets := hsub c hct
+  simp [hct, hca]
+
+def readInputs (mods : Array Name) : MetaM Inputs := asking do
   let env ← getEnv
   let ds ← declaredIn mods ``Deliverable
   let implemented ← Implementation.Read.check mods
   let is := implemented.implementations.map fun (d, _, c) => (d, c)
   let as := implemented.awaiting.map (·.1)
   let cls ← claims mods
+  let ncs := (is.map (·.2)).eraseDups.filter fun c => Lean.isNoncomputable env c.name
+  return ⟨ds.toList, is, as, cls.toList, ncs⟩
+
+def readExecutable (req : Request) (opts : Options := {}) : IO Executable := do
+  match executableIn (← stored req.root opts) req.name req.root req.targets with
+  | .ok e => return e
+  | .error why => throw <| IO.userError why
+
+def runExecutablePayload (payload : String) (opts : Options := {}) : IO String := do
+  let req ← IO.ofExcept (decodeRequest payload)
+  let exe ← readExecutable req opts
+  return encodeExecutable exe
+
+def runExecutableWorker (opts : Options := {}) : IO Unit := do
+  let input ← (← IO.getStdin).readToEnd
+  let output ← runExecutablePayload input opts
+  IO.print output
+
+def inspectVia (transport : String → IO String) (req : Request) : IO Executable := do
+  let raw ← transport (encodeRequest req)
+  IO.ofExcept (decodeExecutable raw)
+
+def checkInputsWith (inputs : Inputs) (exes : Array (Name × Name))
+    (inspect : Request → IO Executable) (strict : Bool := false) : IO Report := do
   let es ← exes.mapM fun (name, root) => do
-    let targets := (cls.toList.filter (·.executable == name)).flatMap fun cl =>
-      is.filterMap fun (d, c) => if cl.deliverable == some d then some c else none
-    try
-      match executableIn (← stored root (← getOptions)) name root targets.eraseDups with
-      | .ok e => return e
-      | .error why => throwError "{why}"
+    let req := requestFor inputs name root
+    let exe ← try
+      inspect req
     catch err =>
-      throwError "the executable {name}, whose root module is {root}, cannot be read: \
-        {err.toMessageData}"
-  if strict then
-    let ncs := (is.map (·.2)).eraseDups.filter fun c => Lean.isNoncomputable env c.name
-    return strictReport ds.toList is as es.toList cls.toList ncs
-  else
-    return report ds.toList is as es.toList cls.toList
+      throw <| IO.userError s!"the executable {name}, whose root module is {root}, \
+        cannot be read: {err}"
+    match validateResponse req exe with
+    | .ok verified => return verified
+    | .error why =>
+      throw <| IO.userError s!"the executable {name}, whose root module is {root}, \
+        cannot be read: {why}"
+  IO.ofExcept (finish inputs exes.toList es.toList strict)
+
+def checkIsolated (mods : Array Name) (exes : Array (Name × Name))
+    (runModules : String → IO String) (runExecutable : String → IO String)
+    (strict : Bool := false) : IO Report := do
+  let raw ← runModules (encodeModules mods.toList)
+  let inputs ← match decodeInputs raw with
+    | .ok inputs => pure inputs
+    | .error why => throw <| IO.userError s!"the library modules cannot be read: {why}"
+  checkInputsWith inputs exes (inspectVia runExecutable) (strict := strict)
+
+def checkStrictIsolated (mods : Array Name) (exes : Array (Name × Name))
+    (runModules : String → IO String) (runExecutable : String → IO String) : IO Report :=
+  checkIsolated mods exes runModules runExecutable (strict := true)
+
+def checkWith (mods : Array Name) (exes : Array (Name × Name))
+    (inspect : Request → IO Executable) (strict : Bool := false) : MetaM Report := asking do
+  let inputs ← readInputs mods
+  checkInputsWith inputs exes inspect (strict := strict)
+
+def checkStrictWith (mods : Array Name) (exes : Array (Name × Name))
+    (inspect : Request → IO Executable) : MetaM Report := asking <|
+  checkWith mods exes inspect (strict := true)
+
+def check (mods : Array Name) (exes : Array (Name × Name)) (strict : Bool := false) :
+    MetaM Report := asking do
+  let opts ← getOptions
+  checkWith mods exes (readExecutable · opts) (strict := strict)
 
 def checkStrict (mods : Array Name) (exes : Array (Name × Name)) : MetaM Report := asking <|
   check mods exes (strict := true)
