@@ -66,11 +66,15 @@ inductive Paired {α β : Type} (R : α → β → Prop) : List α → List β �
   | _ :: _, [] => .error "worker returned fewer executables than requested"
   | [], _ :: _ => .error "worker returned more executables than requested"
 
+@[expose] def Inputs.strictReport (inputs : Inputs) (es : List Executable)
+    (exempt : List Name := []) : Report :=
+  Execution.strictReport inputs.deliverables inputs.implementations inputs.awaiting es
+    inputs.claims inputs.noncomputables exempt
+
 @[expose] def Inputs.report (inputs : Inputs) (es : List Executable) (strict : Bool := false) :
     Report :=
   if strict then
-    strictReport inputs.deliverables inputs.implementations inputs.awaiting es inputs.claims
-      inputs.noncomputables
+    inputs.strictReport es []
   else
     Execution.report inputs.deliverables inputs.implementations inputs.awaiting es inputs.claims
 
@@ -78,6 +82,11 @@ inductive Paired {α β : Type} (R : α → β → Prop) : List α → List β �
     (strict : Bool := false) : Except String Report := do
   let verified ← validateResponses (requests inputs exes) es
   return inputs.report verified strict
+
+@[expose] def finishStrict (inputs : Inputs) (exes : List (Name × Name)) (es : List Executable)
+    (exempt : List Name := []) : Except String Report := do
+  let verified ← validateResponses (requests inputs exes) es
+  return inputs.strictReport verified exempt
 
 section Protocol
 
@@ -197,16 +206,40 @@ theorem claimReached_congr {ds : List Name} {is : List (Name × Constant)} {as :
     · rfl
 
 theorem idleFindings_congr {is : List (Name × Constant)} {cls : List Claim}
-    {es₁ es₂ : List Executable} (h : Paired (MatchesOnTargets is cls) es₁ es₂) :
-    idleFindings es₁ cls = idleFindings es₂ cls := by
+    {es₁ es₂ : List Executable} {exempt : List Name}
+    (h : Paired (MatchesOnTargets is cls) es₁ es₂) :
+    idleFindings es₁ cls exempt = idleFindings es₂ cls exempt := by
   unfold idleFindings
   induction h with
   | nil => rfl
   | cons hm _ ih =>
     simp only [List.filter_cons, hm.1]
     split
-    · simp [hm.1, ih]
+    · simp only [List.map_cons, hm.1, ih]
     · exact ih
+
+theorem any_name_congr {is : List (Name × Constant)} {cls : List Claim} {x : Name}
+    {es₁ es₂ : List Executable} (h : Paired (MatchesOnTargets is cls) es₁ es₂) :
+    es₁.any (·.name == x) = es₂.any (·.name == x) := by
+  induction h with
+  | nil => rfl
+  | cons hm _ ih => simp [hm.1, ih]
+
+theorem unknownExemptionFindings_congr {is : List (Name × Constant)} {cls : List Claim}
+    {es₁ es₂ : List Executable} {exempt : List Name}
+    (h : Paired (MatchesOnTargets is cls) es₁ es₂) :
+    unknownExemptionFindings es₁ exempt = unknownExemptionFindings es₂ exempt := by
+  unfold unknownExemptionFindings
+  congr 1
+  refine List.filter_congr fun x _ => ?_
+  rw [any_name_congr h]
+
+theorem exemptFindings_congr {is : List (Name × Constant)} {cls : List Claim}
+    {es₁ es₂ : List Executable} {exempt : List Name}
+    (h : Paired (MatchesOnTargets is cls) es₁ es₂) :
+    exemptFindings es₁ cls exempt = exemptFindings es₂ cls exempt := by
+  unfold exemptFindings
+  rw [unknownExemptionFindings_congr h]
 
 theorem idle_congr {is : List (Name × Constant)} {cls : List Claim}
     {es₁ es₂ : List Executable} (h : Paired (MatchesOnTargets is cls) es₁ es₂) :
@@ -217,7 +250,7 @@ theorem idle_congr {is : List (Name × Constant)} {cls : List Claim}
   | cons hm _ ih =>
     simp only [List.filter_cons, hm.1]
     split
-    · simp [hm.1, ih]
+    · simp only [List.map_cons, hm.1, ih]
     · exact ih
 
 theorem findings_congr_targets {ds : List Name} {is : List (Name × Constant)} {as : List Name}
@@ -236,18 +269,33 @@ theorem report_congr_targets {ds : List Name} {is : List (Name × Constant)} {as
     idle_congr h]
 
 theorem strictFindings_congr_targets {ds : List Name} {is : List (Name × Constant)} {as : List Name}
-    {cls : List Claim} {es₁ es₂ : List Executable} {ncs : List Constant}
+    {cls : List Claim} {es₁ es₂ : List Executable} {ncs : List Constant} {exempt : List Name}
     (h : Paired (MatchesOnTargets is cls) es₁ es₂) :
-    strictFindings ds is as es₁ cls ncs = strictFindings ds is as es₂ cls ncs := by
+    strictFindings ds is as es₁ cls ncs exempt = strictFindings ds is as es₂ cls ncs exempt := by
   unfold strictFindings
-  rw [findings_congr_targets h, idleFindings_congr h]
+  rw [findings_congr_targets h, idleFindings_congr h, exemptFindings_congr h]
+
+theorem strictIdle_congr {is : List (Name × Constant)} {cls : List Claim}
+    {es₁ es₂ : List Executable} {exempt : List Name}
+    (h : Paired (MatchesOnTargets is cls) es₁ es₂) :
+    (es₁.filter fun e => !exempt.contains e.name && !cls.any (·.executable == e.name)).map
+        (·.name) =
+      (es₂.filter fun e => !exempt.contains e.name && !cls.any (·.executable == e.name)).map
+        (·.name) := by
+  induction h with
+  | nil => rfl
+  | cons hm _ ih =>
+    simp only [List.filter_cons, hm.1]
+    split
+    · simp only [List.map_cons, hm.1, ih]
+    · exact ih
 
 theorem strictReport_congr_targets {ds : List Name} {is : List (Name × Constant)} {as : List Name}
-    {cls : List Claim} {es₁ es₂ : List Executable} {ncs : List Constant}
+    {cls : List Claim} {es₁ es₂ : List Executable} {ncs : List Constant} {exempt : List Name}
     (h : Paired (MatchesOnTargets is cls) es₁ es₂) :
-    strictReport ds is as es₁ cls ncs = strictReport ds is as es₂ cls ncs := by
+    strictReport ds is as es₁ cls ncs exempt = strictReport ds is as es₂ cls ncs exempt := by
   unfold strictReport
-  rw [report_congr_targets h, strictFindings_congr_targets h]
+  rw [report_congr_targets h, strictFindings_congr_targets h, strictIdle_congr h]
 
 theorem validateResponse_eq_ok_iff {req : Request} {exe out : Executable} :
     validateResponse req exe = .ok out ↔
@@ -358,7 +406,40 @@ theorem finish_strictFindings_eq_nil_iff {inputs : Inputs} {exes : List (Name ×
       StrictAccounted inputs.deliverables inputs.implementations inputs.awaiting es inputs.claims
         inputs.noncomputables := by
   obtain ⟨rfl, _⟩ := finish_eq_ok_iff.mp h
-  simpa [Inputs.report, strictReport] using strictFindings_eq_nil_iff
+  simpa [Inputs.report, Inputs.strictReport, strictReport] using strictFindings_eq_nil_iff
+
+theorem finishStrict_eq_ok_iff {inputs : Inputs} {exes : List (Name × Name)}
+    {es : List Executable} {exempt : List Name} {r : Report} :
+    finishStrict inputs exes es exempt = .ok r ↔
+      r = inputs.strictReport es exempt ∧
+        Paired (fun req exe => validateResponse req exe = .ok exe)
+          (requests inputs exes) es := by
+  unfold finishStrict
+  simp only [bind, Except.bind, pure, Except.pure]
+  cases h : validateResponses (requests inputs exes) es with
+  | error msg =>
+    simp only [reduceCtorEq, false_iff, not_and]
+    intro _ hf
+    have hok := (validateResponses_eq_ok_iff (requests inputs exes) es).mpr ⟨rfl, hf⟩
+    rw [h] at hok
+    cases hok
+  | ok vs =>
+    obtain ⟨rfl, hf⟩ := (validateResponses_eq_ok_iff (requests inputs exes) es).mp h
+    simp only [Except.ok.injEq]
+    exact ⟨fun heq => ⟨heq.symm, hf⟩, fun ⟨heq, _⟩ => heq.symm⟩
+
+theorem finishStrict_nil_eq_finish {inputs : Inputs} {exes : List (Name × Name)}
+    {es : List Executable} : finishStrict inputs exes es [] = finish inputs exes es true := by
+  simp [finishStrict, finish, Inputs.report]
+
+theorem finishStrict_findings_eq_nil_iff {inputs : Inputs} {exes : List (Name × Name)}
+    {es : List Executable} {exempt : List Name} {r : Report}
+    (h : finishStrict inputs exes es exempt = .ok r) :
+    r.findings = [] ↔
+      StrictAccountedWith inputs.deliverables inputs.implementations inputs.awaiting es
+        inputs.claims inputs.noncomputables exempt := by
+  obtain ⟨rfl, _⟩ := finishStrict_eq_ok_iff.mp h
+  simpa [Inputs.strictReport, strictReport] using strictFindingsWith_eq_nil_iff
 
 end Protocol
 

@@ -138,4 +138,34 @@ theorem strict_noncomputable_refused :
       [.noncomputableSubject ``sortingDeliverable `sorter program] := by
   decide +kernel
 
+@[expose] def tool : Executable := ⟨`tool, `Tool, true, []⟩
+
+theorem strict_exempt_runs :
+    strictFindings [``sortingDeliverable] implemented [] [sorter, tool] [claim] [] [`tool] = [] ∧
+      (strictReport [``sortingDeliverable] implemented [] [sorter, tool] [claim] [] [`tool]).idle =
+        [] := by
+  decide +kernel
+
+theorem strict_exempt_noEntryPoint_refused :
+    strictFindings [``sortingDeliverable] implemented []
+      [sorter, { tool with entry := false }] [claim] [] [`tool] =
+      [.noEntryPoint `tool `Tool] := by
+  decide +kernel
+
+theorem strict_exempt_unknown_refused :
+    strictFindings [``sortingDeliverable] implemented [] [sorter] [claim] [] [`ghostTool] =
+      [.unknownExemption `ghostTool] := by
+  decide +kernel
+
+theorem strict_exempt_duplicate_refused :
+    strictFindings [``sortingDeliverable] implemented [] [sorter, tool] [claim] []
+      [`tool, `tool] =
+      [.duplicateExemption `tool] := by
+  decide +kernel
+
+theorem strict_exempt_claimed_refused :
+    strictFindings [``sortingDeliverable] implemented [] [sorter] [claim] [] [`sorter] =
+      [.claimedExemption ``sorterRuns `sorter] := by
+  decide +kernel
+
 end LeanIntentExamples.Execution
