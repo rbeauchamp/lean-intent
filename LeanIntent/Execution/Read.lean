@@ -503,8 +503,8 @@ def inspectVia (transport : String → IO String) (req : Request) : IO Executabl
   let raw ← transport (encodeRequest req)
   IO.ofExcept (decodeExecutable raw)
 
-def checkInputsWith (inputs : Inputs) (exes : Array (Name × Name))
-    (inspect : Request → IO Executable) (strict : Bool := false) : IO Report := do
+private def inspectExecutables (inputs : Inputs) (exes : Array (Name × Name))
+    (inspect : Request → IO Executable) : IO (List Executable) := do
   let es ← exes.mapM fun (name, root) => do
     let req := requestFor inputs name root
     let exe ← try
@@ -517,7 +517,17 @@ def checkInputsWith (inputs : Inputs) (exes : Array (Name × Name))
     | .error why =>
       throw <| IO.userError s!"the executable {name}, whose root module is {root}, \
         cannot be read: {why}"
-  IO.ofExcept (finish inputs exes.toList es.toList strict)
+  return es.toList
+
+def checkInputsWith (inputs : Inputs) (exes : Array (Name × Name))
+    (inspect : Request → IO Executable) (strict : Bool := false) : IO Report := do
+  let es ← inspectExecutables inputs exes inspect
+  IO.ofExcept (finish inputs exes.toList es strict)
+
+def checkStrictInputsWith (inputs : Inputs) (exes : Array (Name × Name))
+    (inspect : Request → IO Executable) (exempt : List Name := []) : IO Report := do
+  let es ← inspectExecutables inputs exes inspect
+  IO.ofExcept (finishStrict inputs exes.toList es exempt)
 
 def checkIsolated (mods : Array Name) (exes : Array (Name × Name))
     (runModules : String → IO String) (runExecutable : String → IO String)
@@ -529,8 +539,13 @@ def checkIsolated (mods : Array Name) (exes : Array (Name × Name))
   checkInputsWith inputs exes (inspectVia runExecutable) (strict := strict)
 
 def checkStrictIsolated (mods : Array Name) (exes : Array (Name × Name))
-    (runModules : String → IO String) (runExecutable : String → IO String) : IO Report :=
-  checkIsolated mods exes runModules runExecutable (strict := true)
+    (runModules : String → IO String) (runExecutable : String → IO String)
+    (exempt : List Name := []) : IO Report := do
+  let raw ← runModules (encodeModules mods.toList)
+  let inputs ← match decodeInputs raw with
+    | .ok inputs => pure inputs
+    | .error why => throw <| IO.userError s!"the library modules cannot be read: {why}"
+  checkStrictInputsWith inputs exes (inspectVia runExecutable) (exempt := exempt)
 
 def checkWith (mods : Array Name) (exes : Array (Name × Name))
     (inspect : Request → IO Executable) (strict : Bool := false) : MetaM Report := asking do
@@ -538,15 +553,18 @@ def checkWith (mods : Array Name) (exes : Array (Name × Name))
   checkInputsWith inputs exes inspect (strict := strict)
 
 def checkStrictWith (mods : Array Name) (exes : Array (Name × Name))
-    (inspect : Request → IO Executable) : MetaM Report := asking <|
-  checkWith mods exes inspect (strict := true)
+    (inspect : Request → IO Executable) (exempt : List Name := []) : MetaM Report := asking do
+  let inputs ← readInputs mods
+  checkStrictInputsWith inputs exes inspect (exempt := exempt)
 
 def check (mods : Array Name) (exes : Array (Name × Name)) (strict : Bool := false) :
     MetaM Report := asking do
   let opts ← getOptions
   checkWith mods exes (readExecutable · opts) (strict := strict)
 
-def checkStrict (mods : Array Name) (exes : Array (Name × Name)) : MetaM Report := asking <|
-  check mods exes (strict := true)
+def checkStrict (mods : Array Name) (exes : Array (Name × Name))
+    (exempt : List Name := []) : MetaM Report := asking do
+  let opts ← getOptions
+  checkStrictWith mods exes (readExecutable · opts) (exempt := exempt)
 
 end LeanIntent.Execution.Read
