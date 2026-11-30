@@ -463,6 +463,7 @@ jobs:
           import hashlib
           import json
           import os
+          import re
           import sys
           import urllib.error
           import urllib.parse
@@ -476,6 +477,12 @@ jobs:
           CONFIG_MT = "application/vnd.rbeauchamp.lean-intent-build.config.v1+json"
           ARCHIVE_MT = "application/vnd.rbeauchamp.lean-intent-build.v1+tar+zstd"
           SUMS_MT = "text/plain"
+          ARCHIVE_FILENAME = "lean-intent-build.tar.zst"
+          SUMS_FILENAME = "lean-intent-build.sha256"
+          EXPECTED_PLATFORM = "linux-x86_64"
+          EXPECTED_TARGETS = ["LeanIntent", "LeanIntent:static.export"]
+          SHA256_HEX_RE = re.compile(r"[0-9a-f]{64}")
+          SHA256_DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 
           image_repo = os.environ["IMAGE_REPO"]
           image_name = os.environ["IMAGE_NAME"]
@@ -485,6 +492,7 @@ jobs:
           target_commit = os.environ["TARGET_COMMIT"]
           expected_toolchain = os.environ["LEAN_TOOLCHAIN"]
           expected_lean_sha = os.environ["LEAN_ARCHIVE_SHA256"]
+          expected_source_url = f"https://github.com/{repo_full}"
           stage_dir = Path(os.environ["STAGE_DIR"])
 
           actor = os.environ["GH_ACTOR"]
@@ -497,6 +505,27 @@ jobs:
                   return None
 
           opener = urllib.request.build_opener(NoRedirect)
+
+          def is_exact_int(value) -> bool:
+              return isinstance(value, int) and not isinstance(value, bool)
+
+          def is_positive_int(value) -> bool:
+              return is_exact_int(value) and value > 0
+
+          def is_sha256_hex(value) -> bool:
+              return isinstance(value, str) and SHA256_HEX_RE.fullmatch(value) is not None
+
+          def is_sha256_digest(value) -> bool:
+              return isinstance(value, str) and SHA256_DIGEST_RE.fullmatch(value) is not None
+
+          def parse_json_object(raw: bytes, label: str) -> dict:
+              try:
+                  obj = json.loads(raw.decode("utf-8"))
+              except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                  sys.exit(f"Invalid JSON in {label}: {exc}")
+              if not isinstance(obj, dict):
+                  sys.exit(f"Expected JSON object in {label}, got {type(obj).__name__}")
+              return obj
 
           def http_req(method: str, url: str, headers: dict, data=None, allow_status=()):
               req = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -519,6 +548,12 @@ jobs:
                       return v
               return ""
 
+          def ensure_https_url(url: str, label: str) -> str:
+              parsed = urllib.parse.urlparse(url)
+              if parsed.scheme != "https" or not parsed.netloc:
+                  sys.exit(f"Invalid {label}: {url}")
+              return url
+
           def get_bearer_token() -> str:
               basic = base64.b64encode(f"{actor}:{gh_token}".encode("utf-8")).decode("ascii")
               query = urllib.parse.urlencode(
@@ -531,7 +566,7 @@ jobs:
               )
               if status != 200:
                   sys.exit(f"Unexpected GHCR token exchange status: {status}")
-              payload = json.loads(body.decode("utf-8"))
+              payload = parse_json_object(body, "GHCR token response")
               tok = payload.get("token") or payload.get("access_token")
               if not isinstance(tok, str) or not tok:
                   sys.exit("GHCR token exchange returned no bearer token")
@@ -555,21 +590,44 @@ jobs:
                   sys.exit(f"Refusing off-origin OCI upload redirect: {url}")
               return url
 
-          def upload_blob(path: Path) -> tuple[str, int]:
-              digest, size = sha256_file(path)
+          def head_blob(digest: str, expected_size: int) -> bool:
+              if not is_sha256_digest(digest):
+                  sys.exit(f"Invalid blob digest for HEAD: {digest}")
+              if not is_positive_int(expected_size):
+                  sys.exit(f"Invalid expected blob size for HEAD {digest}: {expected_size}")
               head_url = f"{REGISTRY_ORIGIN}/v2/{image_repo}/blobs/{digest}"
               status, head_headers, _ = http_req(
                   "HEAD", head_url, auth_headers, allow_status=(302, 307, 404)
               )
-              if status in (302, 307):
-                  loc = header_ci(head_headers, "Location")
-                  if not loc or not loc.startswith("https://"):
-                      sys.exit(f"Invalid blob HEAD redirect: {loc}")
-                  status, _, _ = http_req("HEAD", loc, {}, allow_status=(404,))
               if status == 200:
-                  return digest, size
-              if status != 404:
-                  sys.exit(f"Unexpected blob HEAD status for {digest}: {status}")
+                  reg_digest = header_ci(head_headers, "Docker-Content-Digest")
+                  if reg_digest and reg_digest != digest:
+                      sys.exit(f"Blob HEAD digest mismatch for {digest}: registry={reg_digest}")
+                  content_length = header_ci(head_headers, "Content-Length").strip()
+                  if content_length and content_length != str(expected_size):
+                      sys.exit(
+                          f"Blob HEAD size mismatch for {digest}: "
+                          f"expected {expected_size}, got {content_length}"
+                      )
+                  return True
+              if status in (302, 307):
+                  loc = ensure_https_url(header_ci(head_headers, "Location"), "blob HEAD redirect")
+                  status, redir_headers, _ = http_req("HEAD", loc, {}, allow_status=(404,))
+                  if status == 200:
+                      content_length = header_ci(redir_headers, "Content-Length").strip()
+                      if content_length and content_length != str(expected_size):
+                          sys.exit(
+                              f"Blob HEAD redirect size mismatch for {digest}: "
+                              f"expected {expected_size}, got {content_length}"
+                          )
+                      return True
+              if status == 404:
+                  return False
+              sys.exit(f"Unexpected blob HEAD status for {digest}: {status}")
+
+          def upload_blob(path: Path, digest: str, size: int) -> None:
+              if head_blob(digest, size):
+                  return
               init_url = f"{REGISTRY_ORIGIN}/v2/{image_repo}/blobs/uploads/"
               status, resp_headers, _ = http_req("POST", init_url, auth_headers)
               if status != 202:
@@ -592,7 +650,6 @@ jobs:
               returned_digest = header_ci(put_resp_headers, "Docker-Content-Digest")
               if returned_digest and returned_digest != digest:
                   sys.exit(f"Uploaded blob digest mismatch: local={digest}, registry={returned_digest}")
-              return digest, size
 
           def head_manifest(ref: str) -> tuple[int, str]:
               url = f"{REGISTRY_ORIGIN}/v2/{image_repo}/manifests/{ref}"
@@ -620,14 +677,14 @@ jobs:
               return body, local_digest
 
           def get_blob_bytes(digest: str) -> bytes:
+              if not is_sha256_digest(digest):
+                  sys.exit(f"Invalid blob digest for GET: {digest}")
               url = f"{REGISTRY_ORIGIN}/v2/{image_repo}/blobs/{digest}"
               status, resp_headers, body = http_req(
                   "GET", url, auth_headers, allow_status=(302, 307)
               )
               if status in (302, 307):
-                  loc = header_ci(resp_headers, "Location")
-                  if not loc or not loc.startswith("https://"):
-                      sys.exit(f"Invalid blob download redirect: {loc}")
+                  loc = ensure_https_url(header_ci(resp_headers, "Location"), "blob download redirect")
                   # Strip registry Authorization header when following signed CDN redirect.
                   status, _, body = http_req("GET", loc, {})
               if status != 200:
@@ -657,13 +714,14 @@ jobs:
                       f"Manifest digest mismatch on {tag}: local={expected_digest}, registry={reg_digest}"
                   )
 
-          existing_status, _ = head_manifest(sha_tag)
-          published_tags = [sha_tag]
-          reused_existing = False
-
-          if existing_status == 200:
-              manifest_bytes, manifest_digest = get_manifest(sha_tag)
-              existing_manifest = json.loads(manifest_bytes.decode("utf-8"))
+          def validate_existing_manifest(raw_manifest: bytes) -> None:
+              existing_manifest = parse_json_object(raw_manifest, f"existing {sha_tag} manifest")
+              schema_version = existing_manifest.get("schemaVersion")
+              if not is_exact_int(schema_version) or schema_version != 2:
+                  sys.exit(
+                      f"Existing {sha_tag} manifest schemaVersion mismatch: "
+                      f"expected 2, got {schema_version!r}"
+                  )
               if existing_manifest.get("mediaType") != OCI_MANIFEST_MT:
                   sys.exit(
                       f"Existing {sha_tag} manifest mediaType mismatch: "
@@ -674,16 +732,46 @@ jobs:
                       f"Existing {sha_tag} manifest artifactType mismatch: "
                       f"expected {ARTIFACT_TYPE}, got {existing_manifest.get('artifactType')}"
                   )
-              cfg_desc = existing_manifest.get("config", {})
+              manifest_ann = existing_manifest.get("annotations")
+              if not isinstance(manifest_ann, dict):
+                  sys.exit(f"Existing {sha_tag} manifest annotations must be a JSON object")
+              if manifest_ann.get("org.opencontainers.image.source") != expected_source_url:
+                  sys.exit(
+                      f"Existing {sha_tag} manifest source annotation mismatch: "
+                      f"expected {expected_source_url}, got {manifest_ann.get('org.opencontainers.image.source')}"
+                  )
+              if manifest_ann.get("org.opencontainers.image.revision") != target_commit:
+                  sys.exit(
+                      f"Existing {sha_tag} manifest revision annotation mismatch: "
+                      f"expected {target_commit}, got {manifest_ann.get('org.opencontainers.image.revision')}"
+                  )
+              cfg_desc = existing_manifest.get("config")
+              if not isinstance(cfg_desc, dict):
+                  sys.exit(f"Existing {sha_tag} manifest config must be a JSON object")
               if cfg_desc.get("mediaType") != CONFIG_MT:
                   sys.exit(
                       f"Existing {sha_tag} config mediaType mismatch: "
                       f"expected {CONFIG_MT}, got {cfg_desc.get('mediaType')}"
                   )
-              cfg_digest = cfg_desc.get("digest", "")
-              if not isinstance(cfg_digest, str) or not cfg_digest.startswith("sha256:"):
-                  sys.exit(f"Existing {sha_tag} manifest has invalid config digest: {cfg_digest}")
-              cfg_obj = json.loads(get_blob_bytes(cfg_digest).decode("utf-8"))
+              cfg_digest = cfg_desc.get("digest")
+              if not is_sha256_digest(cfg_digest):
+                  sys.exit(f"Existing {sha_tag} manifest has invalid config digest: {cfg_digest!r}")
+              cfg_size = cfg_desc.get("size")
+              if not is_positive_int(cfg_size):
+                  sys.exit(f"Existing {sha_tag} manifest has invalid config size: {cfg_size!r}")
+              cfg_bytes = get_blob_bytes(cfg_digest)
+              if len(cfg_bytes) != cfg_size:
+                  sys.exit(
+                      f"Existing {sha_tag} config blob size mismatch: "
+                      f"manifest={cfg_size}, actual={len(cfg_bytes)}"
+                  )
+              cfg_obj = parse_json_object(cfg_bytes, f"existing {sha_tag} config blob")
+              cfg_schema = cfg_obj.get("schema_version")
+              if not is_exact_int(cfg_schema) or cfg_schema != 1:
+                  sys.exit(
+                      f"Existing {sha_tag} config schema_version mismatch: "
+                      f"expected 1, got {cfg_schema!r}"
+                  )
               if cfg_obj.get("repository") != repo_full:
                   sys.exit(
                       f"Existing {sha_tag} repository mismatch: "
@@ -704,11 +792,148 @@ jobs:
                       f"Existing {sha_tag} toolchain digest mismatch: "
                       f"expected {expected_lean_sha}, got {cfg_obj.get('lean_archive_sha256')}"
                   )
-              if cfg_obj.get("platform") != "linux-x86_64":
+              if cfg_obj.get("platform") != EXPECTED_PLATFORM:
                   sys.exit(
                       f"Existing {sha_tag} platform mismatch: "
-                      f"expected linux-x86_64, got {cfg_obj.get('platform')}"
+                      f"expected {EXPECTED_PLATFORM}, got {cfg_obj.get('platform')}"
                   )
+              if cfg_obj.get("targets") != EXPECTED_TARGETS:
+                  sys.exit(
+                      f"Existing {sha_tag} targets mismatch: "
+                      f"expected {EXPECTED_TARGETS!r}, got {cfg_obj.get('targets')!r}"
+                  )
+              if not is_positive_int(cfg_obj.get("file_count")):
+                  sys.exit(
+                      f"Existing {sha_tag} file_count must be a positive integer: "
+                      f"{cfg_obj.get('file_count')!r}"
+                  )
+              expected_artifacts = (
+                  ("archive", ARCHIVE_FILENAME, ARCHIVE_MT),
+                  ("files_sha256_manifest", SUMS_FILENAME, SUMS_MT),
+              )
+              cfg_layers = []
+              for key, expected_filename, expected_mt in expected_artifacts:
+                  entry = cfg_obj.get(key)
+                  if not isinstance(entry, dict):
+                      sys.exit(f"Existing {sha_tag} config {key} must be a JSON object")
+                  if entry.get("filename") != expected_filename:
+                      sys.exit(
+                          f"Existing {sha_tag} config {key}.filename mismatch: "
+                          f"expected {expected_filename}, got {entry.get('filename')}"
+                      )
+                  if entry.get("media_type") != expected_mt:
+                      sys.exit(
+                          f"Existing {sha_tag} config {key}.media_type mismatch: "
+                          f"expected {expected_mt}, got {entry.get('media_type')}"
+                      )
+                  entry_size = entry.get("size")
+                  if not is_positive_int(entry_size):
+                      sys.exit(
+                          f"Existing {sha_tag} config {key}.size must be a positive integer: "
+                          f"{entry_size!r}"
+                      )
+                  entry_sha = entry.get("sha256")
+                  if not is_sha256_hex(entry_sha):
+                      sys.exit(
+                          f"Existing {sha_tag} config {key}.sha256 must be 64 lowercase hex chars: "
+                          f"{entry_sha!r}"
+                      )
+                  cfg_layers.append((expected_filename, expected_mt, f"sha256:{entry_sha}", entry_size))
+              layers = existing_manifest.get("layers")
+              if not isinstance(layers, list) or len(layers) != len(cfg_layers):
+                  sys.exit(
+                      f"Existing {sha_tag} manifest must contain exactly {len(cfg_layers)} layers"
+                  )
+              for idx, (expected_filename, expected_mt, expected_digest, expected_size) in enumerate(cfg_layers):
+                  layer = layers[idx]
+                  if not isinstance(layer, dict):
+                      sys.exit(f"Existing {sha_tag} manifest layer[{idx}] must be a JSON object")
+                  if layer.get("mediaType") != expected_mt:
+                      sys.exit(
+                          f"Existing {sha_tag} manifest layer[{idx}] mediaType mismatch: "
+                          f"expected {expected_mt}, got {layer.get('mediaType')}"
+                      )
+                  layer_digest = layer.get("digest")
+                  if not is_sha256_digest(layer_digest) or layer_digest != expected_digest:
+                      sys.exit(
+                          f"Existing {sha_tag} manifest layer[{idx}] digest mismatch: "
+                          f"expected {expected_digest}, got {layer_digest!r}"
+                      )
+                  layer_size = layer.get("size")
+                  if not is_positive_int(layer_size) or layer_size != expected_size:
+                      sys.exit(
+                          f"Existing {sha_tag} manifest layer[{idx}] size mismatch: "
+                          f"expected {expected_size}, got {layer_size!r}"
+                      )
+                  layer_ann = layer.get("annotations")
+                  if (
+                      not isinstance(layer_ann, dict)
+                      or layer_ann.get("org.opencontainers.image.title") != expected_filename
+                  ):
+                      sys.exit(
+                          f"Existing {sha_tag} manifest layer[{idx}] title annotation mismatch: "
+                          f"expected {expected_filename}"
+                      )
+                  if not head_blob(layer_digest, layer_size):
+                      sys.exit(
+                          f"Existing {sha_tag} manifest layer[{idx}] blob {layer_digest} not found in GHCR"
+                      )
+
+          local_config_path = stage_dir / "lean-intent-build.manifest.json"
+          local_archive_path = stage_dir / ARCHIVE_FILENAME
+          local_sums_path = stage_dir / SUMS_FILENAME
+          local_config_digest, local_config_size = sha256_file(local_config_path)
+          local_archive_digest, local_archive_size = sha256_file(local_archive_path)
+          local_sums_digest, local_sums_size = sha256_file(local_sums_path)
+
+          local_manifest = {
+              "schemaVersion": 2,
+              "mediaType": OCI_MANIFEST_MT,
+              "artifactType": ARTIFACT_TYPE,
+              "config": {
+                  "mediaType": CONFIG_MT,
+                  "digest": local_config_digest,
+                  "size": local_config_size,
+              },
+              "layers": [
+                  {
+                      "mediaType": ARCHIVE_MT,
+                      "digest": local_archive_digest,
+                      "size": local_archive_size,
+                      "annotations": {
+                          "org.opencontainers.image.title": ARCHIVE_FILENAME,
+                      },
+                  },
+                  {
+                      "mediaType": SUMS_MT,
+                      "digest": local_sums_digest,
+                      "size": local_sums_size,
+                      "annotations": {
+                          "org.opencontainers.image.title": SUMS_FILENAME,
+                      },
+                  },
+              ],
+              "annotations": {
+                  "org.opencontainers.image.source": expected_source_url,
+                  "org.opencontainers.image.revision": target_commit,
+                  "org.opencontainers.image.licenses": "MIT",
+                  "org.opencontainers.image.description": (
+                      "Prebuilt Linux x86-64 lean-intent Lean 4 library and native export objects for CI"
+                  ),
+              },
+          }
+          local_manifest_bytes = (
+              json.dumps(local_manifest, sort_keys=True, separators=(",", ":")) + "\n"
+          ).encode("utf-8")
+          local_manifest_digest = f"sha256:{hashlib.sha256(local_manifest_bytes).hexdigest()}"
+
+          existing_status, _ = head_manifest(sha_tag)
+          published_tags = [sha_tag]
+          reused_existing = False
+
+          if existing_status == 200:
+              manifest_bytes, manifest_digest = get_manifest(sha_tag)
+              validate_existing_manifest(manifest_bytes)
               reused_existing = True
               if extra_tag:
                   ext_status, ext_digest = head_manifest(extra_tag)
@@ -724,50 +949,8 @@ jobs:
                       sys.exit(f"Unexpected HEAD status for {extra_tag}: {ext_status}")
                   published_tags.append(extra_tag)
           elif existing_status == 404:
-              config_digest, config_size = upload_blob(stage_dir / "lean-intent-build.manifest.json")
-              archive_digest, archive_size = upload_blob(stage_dir / "lean-intent-build.tar.zst")
-              sums_digest, sums_size = upload_blob(stage_dir / "lean-intent-build.sha256")
-
-              manifest = {
-                  "schemaVersion": 2,
-                  "mediaType": OCI_MANIFEST_MT,
-                  "artifactType": ARTIFACT_TYPE,
-                  "config": {
-                      "mediaType": CONFIG_MT,
-                      "digest": config_digest,
-                      "size": config_size,
-                  },
-                  "layers": [
-                      {
-                          "mediaType": ARCHIVE_MT,
-                          "digest": archive_digest,
-                          "size": archive_size,
-                          "annotations": {
-                              "org.opencontainers.image.title": "lean-intent-build.tar.zst",
-                          },
-                      },
-                      {
-                          "mediaType": SUMS_MT,
-                          "digest": sums_digest,
-                          "size": sums_size,
-                          "annotations": {
-                              "org.opencontainers.image.title": "lean-intent-build.sha256",
-                          },
-                      },
-                  ],
-                  "annotations": {
-                      "org.opencontainers.image.source": f"https://github.com/{repo_full}",
-                      "org.opencontainers.image.revision": target_commit,
-                      "org.opencontainers.image.licenses": "MIT",
-                      "org.opencontainers.image.description": (
-                          "Prebuilt Linux x86-64 lean-intent Lean 4 library and native export objects for CI"
-                      ),
-                  },
-              }
-              manifest_bytes = (
-                  json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n"
-              ).encode("utf-8")
-              manifest_digest = f"sha256:{hashlib.sha256(manifest_bytes).hexdigest()}"
+              manifest_bytes = local_manifest_bytes
+              manifest_digest = local_manifest_digest
 
               ext_status = 404
               if extra_tag:
@@ -781,6 +964,10 @@ jobs:
                   elif ext_status != 404:
                       sys.exit(f"Unexpected HEAD status for {extra_tag}: {ext_status}")
 
+              upload_blob(local_config_path, local_config_digest, local_config_size)
+              upload_blob(local_archive_path, local_archive_digest, local_archive_size)
+              upload_blob(local_sums_path, local_sums_digest, local_sums_size)
+
               put_manifest(sha_tag, manifest_bytes, manifest_digest)
               if extra_tag:
                   if ext_status == 404:
@@ -789,15 +976,19 @@ jobs:
           else:
               sys.exit(f"Unexpected HEAD status for {sha_tag}: {existing_status}")
 
+          should_attest = (not reused_existing) or (manifest_digest == local_manifest_digest)
+
           gh_out = Path(os.environ["GITHUB_OUTPUT"])
           with gh_out.open("a", encoding="utf-8") as fh:
               fh.write(f"image_name={image_name}\n")
               fh.write(f"manifest_digest={manifest_digest}\n")
               fh.write(f"published_tags={','.join(published_tags)}\n")
               fh.write(f"reused_existing={'true' if reused_existing else 'false'}\n")
+              fh.write(f"should_attest={'true' if should_attest else 'false'}\n")
           PY
 
       - name: Configure temporary GHCR credentials for provenance push
+        if: steps.push.outputs.should_attest == 'true'
         shell: bash
         env:
           GH_ACTOR: ${{ github.actor }}
@@ -825,6 +1016,7 @@ jobs:
           PY
 
       - name: Attest OCI artifact build provenance
+        if: steps.push.outputs.should_attest == 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.push.outputs.image_name }}
