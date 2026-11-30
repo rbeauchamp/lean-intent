@@ -6,7 +6,7 @@ Module: `LeanIntent/Refinement.lean`.
 
 **Complete in this version:** the refinement link with its transfer theorems.
 
-A proof that an implementation meets the record binds the code a project runs only where the project says which constant that code is: [the implementation of a deliverable](implementation.md) holds the constant and the proof that it meets the deliverable's record (`d.record.Meets subject`) together.
+A proof that an implementation meets the record binds the code a project runs only where the project says which constant that code is: [the implementation of a deliverable](implementation.md) holds the constant and the proof that it meets the deliverable's record together, either directly (`LeanIntent.Implementation d`, `d.record.Meets subject`) or through a refinement projection (`LeanIntent.ImplementationVia d view`, `d.record.Meets (view subject)`, constructed directly from `Refines` via `ImplementationVia.ofRefines`) so an executing constant of type `A` can be bound directly without defining a proof-side `W` wrapper constant as the recorded subject.
 
 ## Worked examples
 

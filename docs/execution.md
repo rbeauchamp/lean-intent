@@ -6,7 +6,7 @@ Modules: `LeanIntent/Execution.lean` (the value, the search with its theorems, a
 
 **Complete in this version:** the value, the search and the decision with their theorems, the reader a gate calls and the reading of Lake's configuration. What an executable does when it runs, beyond which declarations of its compiled code its entry point reaches, is not established; see [What is trusted](#what-is-trusted).
 
-[The implementation check](implementation.md) binds a deliverable to the constant a project records as its implementation, with the proof that the constant fulfils the record. It does not say that a program runs that constant: a project can record and prove `sortProgram` while its executable's `main` calls another function, and every proof the gate reads would still pass. This check closes that gap for each executable a project says runs a deliverable.
+[The implementation check](implementation.md) binds a deliverable to the constant a project records as its implementation—either directly via `LeanIntent.Implementation d` (`subject : W`) or through a proof-side projection via `LeanIntent.ImplementationVia d view` (`subject : A`, `view : A → W`)—with the proof that it meets the record. It does not say that a program runs that constant: a project can record and prove `sortProgram` while its executable's `main` calls another function, and every proof the gate reads would still pass. This check closes that gap for each executable a project says runs a deliverable, checking compiled IR reachability (and, in strict mode, `Lean.isNoncomputable`) directly on the recorded executing constant `subject` even when `ImplementationVia`'s `view` lives in a proof module the executable never imports or is `noncomputable`.
 
 ## What a project declares
 
