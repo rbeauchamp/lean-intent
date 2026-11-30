@@ -8,7 +8,7 @@ public section
 
 namespace LeanIntent
 
-universe u v w
+universe u v
 
 structure Implementation {W : Type u} (d : Deliverable W) where
   subject : W
@@ -63,7 +63,7 @@ namespace ImplementationVia
 
 section
 
-variable {W : Type u} {A : Type v} {B : Type w} {d : Deliverable W} {view : A → W}
+variable {W : Type u} {A : Type v} {d : Deliverable W} {view : A → W}
 
 @[expose] def toImplementation (v : ImplementationVia d view) : Implementation d where
   subject := view v.subject
@@ -78,21 +78,6 @@ variable {W : Type u} {A : Type v} {B : Type w} {d : Deliverable W} {view : A �
   subject := subject
   meets := hR.meets hS hd
 
-@[expose] def ofFulfilled (subject : A) (hF : d.record.Fulfilled (view subject))
-    (hd : d.record.Dom (view subject)) : ImplementationVia d view where
-  subject := subject
-  meets := IntentRecord.meets_of_fulfilled hF hd
-
-@[expose] def comp {map : B → A} (subject : B) (v : ImplementationVia d view)
-    (heq : map subject = v.subject) : ImplementationVia d (fun x => view (map x)) where
-  subject := subject
-  meets := heq ▸ v.meets
-
-@[expose] def precompose {map : B → A} (v : ImplementationVia d (fun x => view (map x))) :
-    ImplementationVia d view where
-  subject := map v.subject
-  meets := v.meets
-
 theorem toImplementation_subject (v : ImplementationVia d view) :
     v.toImplementation.subject = view v.subject := rfl
 
@@ -102,14 +87,6 @@ theorem ofImplementation_subject (v : Implementation d) :
 theorem ofRefines_subject (subject : A) {S : A → Prop} (hR : Refines d.record view S)
     (hS : S subject) (hd : d.record.Dom (view subject)) :
     (ofRefines subject hR hS hd).subject = subject := rfl
-
-theorem ofFulfilled_subject (subject : A) (hF : d.record.Fulfilled (view subject))
-    (hd : d.record.Dom (view subject)) :
-    (ofFulfilled subject hF hd).subject = subject := rfl
-
-theorem comp_subject {map : B → A} (subject : B) (v : ImplementationVia d view)
-    (heq : map subject = v.subject) :
-    (comp subject v heq).subject = subject := rfl
 
 theorem toImplementation_ofImplementation (v : Implementation d) :
     (ofImplementation v).toImplementation = v := rfl
