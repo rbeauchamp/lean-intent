@@ -10,18 +10,21 @@
 # dispatched commit or target tag commit that is not an ancestor of `origin`'s verified
 # `refs/heads/main`.
 #
-# All actions are GitHub-owned (`actions/*`) and pinned by immutable 40-hex commit SHA with
-# `persist-credentials: false`, preserving `allowed_actions: selected` with `patterns_allowed: []`.
-# The Lean toolchain archive is verified by pinned SHA-256 checksum matching
+# All actions are GitHub-owned (`actions/*`) and pinned by immutable 40-hex commit SHA (with
+# `persist-credentials: false` on `actions/checkout`), preserving `allowed_actions: selected` with
+# `patterns_allowed: []`. The Lean toolchain archive is verified by pinned SHA-256 checksum matching
 # `.github/workflows/check.yml`. The workflow builds `LeanIntent` and `LeanIntent:static.export`
 # with `LAKE_ARTIFACT_CACHE=false`, verifies every tracked `LeanIntent` module's `.lake/build/lib/lean`
 # and `.lake/build/ir` outputs (including `.c` and `.c.o.export` objects/traces required by Lake
 # `Module.checkArtifactsExist` and downstream native linkers), packages `.lake/build/lib` and
 # `.lake/build/ir` (excluding `*.rsp` / `*.filelist` response files) deterministically with
 # `zstd -3` and a per-file SHA-256 manifest, pushes write-once immutable OCI 1.1 artifacts directly
-# via the OCI Distribution Specification API (`ghcr.io`), and attaches a Sigstore build-provenance
-# attestation via `actions/attest-build-provenance` with `push-to-registry: true` (cleaning up
-# temporary `${HOME}/.docker/config.json` credentials in an `if: always()` step).
+# via the OCI Distribution Specification API (`ghcr.io`)—validating any existing `sha-<commit>`
+# manifest, config blob, annotations, and layer descriptors/blobs before reuse or release-tag
+# aliasing—and attaches a Sigstore build-provenance attestation via `actions/attest-build-provenance`
+# (`push-to-registry: true`, `create-storage-record: false`) whenever publishing a new manifest or
+# reusing a digest-identical one (cleaning up temporary `0600` `${HOME}/.docker/config.json`
+# credentials in an `if: always()` step).
 name: Publish CI Packages
 
 on:
