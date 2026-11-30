@@ -130,9 +130,7 @@ def deliverableEntryOf (c : Implementation.Constant) : MetaM DeliverableEntry :=
 
 def implEntryOf (c : Implementation.Constant) : MetaM ImplEntry := asking do
   let t ← readWhnf (← getConstInfo c.name).type
-  let deliverable := match t with
-    | .app (.app (.const ``Implementation _) _) d => constOf? d
-    | _ => none
+  let deliverable := (kindOf? t).bind fun k => constOf? k.deliverable
   return ⟨c.module, c.name, deliverable⟩
 
 def entryOf (decl : Implementation.Constant) : MetaM Entry := asking do
@@ -183,10 +181,11 @@ def check (built : Array Name) : MetaM Report := asking do
     unless m == env.mainModule || (env.getModuleIdx? m).isSome do
       throwError "the module {m}, which the build lists, is not imported here, so what it declares \
         cannot be read"
-  let found ← declaredAnywhere #[``Deliverable, ``Implementation, ``Required]
+  let found ← declaredAnywhere #[``Deliverable, ``Implementation, ``ImplementationVia, ``Required]
   let of (head : Name) := found.filterMap fun (c, h) => if h == head then some c else none
   let ds ← (of ``Deliverable).mapM deliverableEntryOf
-  let vs ← (of ``Implementation).mapM implEntryOf
+  let vs ← (found.filterMap fun (c, h) =>
+    if isImplHead h then some c else none).mapM implEntryOf
   let rs ← (of ``Required).mapM entryOf
   return report built.toList ds.toList vs.toList rs.toList
 
