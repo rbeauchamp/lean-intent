@@ -728,8 +728,9 @@ end
       `LeanIntent.Required d` for a deliverable `d` that a module read declares"
   | .o2RunDeferred n d =>
     s!"{n} leaves `O2Run` deferred for the deliverable {d}, which already has an implementation: \
-      prove `O2Run` (for example via `LeanIntent.Implementation.o2Run` on its `Implementation` \
-      value) and replace `.deferred` with `.proved`"
+      prove `O2Run` (for example via `LeanIntent.Implementation.o2Run` or \
+      `LeanIntent.ImplementationVia.o2Run` on its `Implementation` or `ImplementationVia` value) \
+      and replace `.deferred` with `.proved`"
   | .blindNotConstant n =>
     s!"{n} gives a blind formalization record that is not a declared constant: declare the blind \
       record in a module the proof check builds and pass its constant name"

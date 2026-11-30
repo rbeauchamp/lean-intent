@@ -2,16 +2,21 @@ module
 
 public import LeanIntent.Confirmation
 public import LeanIntent.Progress
+public import LeanIntent.Refinement
 
 public section
 
 namespace LeanIntent
 
-universe u
+universe u v w
 
 structure Implementation {W : Type u} (d : Deliverable W) where
   subject : W
   meets : d.record.Meets subject
+
+structure ImplementationVia {W : Type u} {A : Type v} (d : Deliverable W) (view : A → W) where
+  subject : A
+  meets : d.record.Meets (view subject)
 
 structure AwaitingImplementation {W : Type u} (d : Deliverable W) where
   reason : String
@@ -42,7 +47,125 @@ theorem relates (v : Implementation d) {R : Freedom W} (h5 : O5 d.record R) {w :
     (hw : d.record.Meets w) : R.relates d.record v.subject w :=
   h5.relates v.meets hw
 
+theorem entailed (v : Implementation d) {n : String} {c : W → Prop}
+    (ha : ⟨⟨n, .entailment, c⟩, .confirmed⟩ ∈ d.answers.map (·.answer)) : c v.subject :=
+  (keeps_iff _ _).mp d.keeps _ ha v.subject v.meets
+
+theorem excluded (v : Implementation d) {n : String} {c : W → Prop}
+    (ha : ⟨⟨n, .possibility, c⟩, .declined⟩ ∈ d.answers.map (·.answer)) : ¬ c v.subject :=
+  (keeps_iff _ _).mp d.keeps _ ha v.subject v.meets
+
 end
+
+end Implementation
+
+namespace ImplementationVia
+
+section
+
+variable {W : Type u} {A : Type v} {B : Type w} {d : Deliverable W} {view : A → W}
+
+@[expose] def toImplementation (v : ImplementationVia d view) : Implementation d where
+  subject := view v.subject
+  meets := v.meets
+
+@[expose] def ofImplementation (v : Implementation d) : ImplementationVia d (fun w => w) where
+  subject := v.subject
+  meets := v.meets
+
+@[expose] def ofRefines (subject : A) {S : A → Prop} (hR : Refines d.record view S)
+    (hS : S subject) (hd : d.record.Dom (view subject)) : ImplementationVia d view where
+  subject := subject
+  meets := hR.meets hS hd
+
+@[expose] def ofFulfilled (subject : A) (hF : d.record.Fulfilled (view subject))
+    (hd : d.record.Dom (view subject)) : ImplementationVia d view where
+  subject := subject
+  meets := IntentRecord.meets_of_fulfilled hF hd
+
+@[expose] def comp {map : B → A} (subject : B) (v : ImplementationVia d view)
+    (heq : map subject = v.subject) : ImplementationVia d (fun x => view (map x)) where
+  subject := subject
+  meets := heq ▸ v.meets
+
+@[expose] def precompose {map : B → A} (v : ImplementationVia d (fun x => view (map x))) :
+    ImplementationVia d view where
+  subject := map v.subject
+  meets := v.meets
+
+theorem toImplementation_subject (v : ImplementationVia d view) :
+    v.toImplementation.subject = view v.subject := rfl
+
+theorem ofImplementation_subject (v : Implementation d) :
+    (ofImplementation v).subject = v.subject := rfl
+
+theorem ofRefines_subject (subject : A) {S : A → Prop} (hR : Refines d.record view S)
+    (hS : S subject) (hd : d.record.Dom (view subject)) :
+    (ofRefines subject hR hS hd).subject = subject := rfl
+
+theorem ofFulfilled_subject (subject : A) (hF : d.record.Fulfilled (view subject))
+    (hd : d.record.Dom (view subject)) :
+    (ofFulfilled subject hF hd).subject = subject := rfl
+
+theorem comp_subject {map : B → A} (subject : B) (v : ImplementationVia d view)
+    (heq : map subject = v.subject) :
+    (comp subject v heq).subject = subject := rfl
+
+theorem toImplementation_ofImplementation (v : Implementation d) :
+    (ofImplementation v).toImplementation = v := rfl
+
+theorem ofImplementation_toImplementation (v : ImplementationVia d (fun w => w)) :
+    ofImplementation v.toImplementation = v := rfl
+
+theorem dom (v : ImplementationVia d view) : d.record.Dom (view v.subject) := v.meets.1
+
+theorem props (v : ImplementationVia d view) : d.record.Props (view v.subject) := v.meets.2
+
+theorem fulfilled (v : ImplementationVia d view) : d.record.Fulfilled (view v.subject) :=
+  fun _ => v.meets.2
+
+theorem exists_iff {a : A} :
+    (∃ v : ImplementationVia d view, v.subject = a) ↔ d.record.Meets (view a) :=
+  ⟨fun ⟨v, h⟩ => h ▸ v.meets, fun h => ⟨⟨a, h⟩, rfl⟩⟩
+
+theorem refutes {a : A} (h : ¬ d.record.Meets (view a)) :
+    ¬ ∃ v : ImplementationVia d view, v.subject = a :=
+  fun hv => h (exists_iff.mp hv)
+
+theorem nonConstant_of_refuted (v : ImplementationVia d view) {a : A}
+    (h : ¬ d.record.Meets (view a)) : view a ≠ view v.subject :=
+  fun heq => h (heq ▸ v.meets)
+
+theorem o2Run (v : ImplementationVia d view) : O2Run d.record :=
+  o2Run_of_meets v.meets
+
+theorem not_idle (v : ImplementationVia d view) (h4 : O4 d.record) :
+    ¬ d.record.shape.Idle (view v.subject) :=
+  fun hi => not_o4_of_idle hi v.meets h4
+
+theorem relates (v : ImplementationVia d view) {R : Freedom W} (h5 : O5 d.record R) {w : W}
+    (hw : d.record.Meets w) : R.relates d.record (view v.subject) w :=
+  h5.relates v.meets hw
+
+theorem relates_subjects (v₁ v₂ : ImplementationVia d view) {R : Freedom W} (h5 : O5 d.record R) :
+    R.relates d.record (view v₁.subject) (view v₂.subject) :=
+  h5.relates v₁.meets v₂.meets
+
+theorem entailed (v : ImplementationVia d view) {n : String} {c : W → Prop}
+    (ha : ⟨⟨n, .entailment, c⟩, .confirmed⟩ ∈ d.answers.map (·.answer)) :
+    c (view v.subject) :=
+  v.toImplementation.entailed ha
+
+theorem excluded (v : ImplementationVia d view) {n : String} {c : W → Prop}
+    (ha : ⟨⟨n, .possibility, c⟩, .declined⟩ ∈ d.answers.map (·.answer)) :
+    ¬ c (view v.subject) :=
+  v.toImplementation.excluded ha
+
+end
+
+end ImplementationVia
+
+namespace Implementation
 
 structure Constant where
   module : Lean.Name
