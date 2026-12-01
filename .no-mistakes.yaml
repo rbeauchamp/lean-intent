@@ -308,6 +308,17 @@ commands:
       exit 1
     fi
 
+# Deterministic linting and verification (`LAKE-CONFIG`, `LEAN-BUILD` with `--wfail`,
+# `LEAN-MODULE`, `AXIOMS`, `PROCESS`, `CODES`, pinned `NO-COMMENTS`, out-of-tree `REGULA`,
+# `LOADED`, `READERS`, and empty `--tests` listing) are owned by `commands.test` above
+# (`tools/check.lean`). Setting `lint.covered_by_test: true` (honoured only from the trusted copy
+# of this file on the default branch, regardless of `allow_repo_commands`) keeps the Document step
+# doc-only instead of combined housekeeping and skips agent-driven linting in the Lint step without
+# faking `commands.lint`, while leaving `commands.test` intact and still running any machine-local
+# `lint.additional` checks if configured.
+lint:
+  covered_by_test: true
+
 # Heavy-work admission for the Test step (and Push/CI stale-check re-runs of `commands.test`).
 # Acquires the 11 GiB share before starting the 34m step wall-clock timer (20m check + 13m listing +
 # 1m shell overhead), so admission queue wait never counts against the timer and nested `admit`
