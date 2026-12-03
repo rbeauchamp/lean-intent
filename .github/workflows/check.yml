@@ -1,8 +1,11 @@
 # Runs the repository's checks (tools/check.lean and empty tools/check.lean --tests) on GitHub's
-# machines for every pull request, every push to main, reusable workflow_call runs (such as from
-# .github/workflows/release.yml on v* tag pushes), and manual workflow_dispatch runs. Together with
-# the local no-mistakes validation (.no-mistakes.yaml, `commands.test`), this enforces all
-# repository checks on every change.
+# machines for every pull request, reusable workflow_call runs (from
+# .github/workflows/publish-ci-packages.yml on main pushes, v* tag pushes, and manual dispatches,
+# and from .github/workflows/release.yml on v* tag pushes), and manual workflow_dispatch runs.
+# Direct push-to-main runs are omitted because `main` enforces strict up-to-date required PR checks
+# on `lean` and .github/workflows/publish-ci-packages.yml already invokes this workflow via
+# workflow_call on pushes to main. Together with the local no-mistakes validation
+# (.no-mistakes.yaml, `commands.test`), this enforces all repository checks on every change.
 #
 # Security & merge-base hardening: runs with read-only contents permissions, persist-credentials:
 # false, full Git history (fetch-depth: 0), conditional exact-ref population of
@@ -11,19 +14,16 @@
 # `git update-ref --no-deref`) when absent or not a commit, explicit `--base-ref` distinguishing
 # reusable `workflow_call` runs (`github.workflow_ref != job.workflow_ref`, read from `toJSON(job)`,
 # failing closed if absent, always using `refs/remotes/origin/main` regardless of caller event) from
-# direct `pull_request` (`github.event.pull_request.base.sha`), branch `push` (non-zero
-# `github.event.before`, failing closed otherwise), and tag `push` / `workflow_dispatch`
-# (`refs/remotes/origin/main`) for NO-COMMENTS merge-base verification, a commit-SHA-pinned checkout
-# action, SHA-256 verification of both the Lean release archive paired with lean-toolchain and the
-# pinned no-comments binary paired with tools/no-comments.pin (without running an unverified
-# curl | sh installer), and exact release tag + commit-SHA verification of out-of-tree Regula paired
-# with tools/regula.pin.
+# direct `pull_request` (`github.event.pull_request.base.sha`) and `workflow_dispatch`
+# (`refs/remotes/origin/main`), failing closed on any other direct event, for NO-COMMENTS
+# merge-base verification, a commit-SHA-pinned checkout action, SHA-256 verification of both the
+# Lean release archive paired with lean-toolchain and the pinned no-comments binary paired with
+# tools/no-comments.pin (without running an unverified curl | sh installer), and exact release tag +
+# commit-SHA verification of out-of-tree Regula paired with tools/regula.pin.
 name: check
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_call:
   workflow_dispatch:
 
@@ -254,11 +254,9 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
-          REF_TYPE: ${{ github.ref_type }}
           CALLER_WORKFLOW_REF: ${{ github.workflow_ref }}
           JOB_CONTEXT: ${{ toJSON(job) }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
           JOB_WORKFLOW_REF="$(jq -er '.workflow_ref | select(type == "string" and length > 0)' <<< "$JOB_CONTEXT" 2>/dev/null || true)"
@@ -276,20 +274,6 @@ jobs:
                   exit 1
                 fi
                 lean --run tools/check.lean --base-ref "$PR_BASE_SHA"
-                ;;
-              push)
-                if [ "$REF_TYPE" = "tag" ]; then
-                  lean --run tools/check.lean --base-ref refs/remotes/origin/main
-                elif [ "$REF_TYPE" = "branch" ]; then
-                  if [ -z "$PUSH_BEFORE_SHA" ] || [ "$PUSH_BEFORE_SHA" = "0000000000000000000000000000000000000000" ]; then
-                    echo "::error::Missing non-zero push before SHA for NO-COMMENTS --base-ref"
-                    exit 1
-                  fi
-                  lean --run tools/check.lean --base-ref "$PUSH_BEFORE_SHA"
-                else
-                  echo "::error::Unsupported push ref_type for NO-COMMENTS --base-ref: $REF_TYPE"
-                  exit 1
-                fi
                 ;;
               workflow_dispatch)
                 lean --run tools/check.lean --base-ref refs/remotes/origin/main
