@@ -264,9 +264,12 @@ test:
 
 # The merge gate. On 2026-10-28 the owner temporarily set `no_ci: true` so local no-mistakes
 # validation acted as the sole merge gate without PR-triggered CI. On 2026-11-21 the owner enabled
-# PR-triggered GitHub Actions CI in `.github/workflows/check.yml` (`pull_request` and `push` to
-# `main`) and superseded `no_ci: true`; `no_ci: true` is therefore removed so pull requests wait for
-# CI alongside local `commands.test` validation. no-mistakes honours `commands`, `no_ci`,
+# PR-triggered GitHub Actions CI in `.github/workflows/check.yml` (originally `pull_request` and
+# `push` to `main`; the redundant direct `push` to `main` trigger was later removed because `main`
+# enforces strict up-to-date required PR checks on `lean` and
+# `.github/workflows/publish-ci-packages.yml` already calls `check.yml` via `workflow_call` on
+# `main` pushes) and superseded `no_ci: true`; `no_ci: true` is therefore removed so pull requests
+# wait for CI alongside local `commands.test` validation. no-mistakes honours `commands`, `no_ci`,
 # `heavy_steps` and `build_outputs` only from the copy of this file on the default branch.
 
 # The Test step runs this command first, in the run's own checkout of the change it validates, and
