@@ -349,9 +349,17 @@ heavy_steps:
 # LAKE_RESTORE_ARTIFACTS has Lake
 # put any output it takes from the cache in .lake/build too, where the axiom audit reads it; the
 # Test command needs no such setting, because Lake restores every output it takes from a cache it
-# only reads.
+# only reads. Because no-mistakes runs this command in a detached checkout of the trusted seed
+# commit cloned from the bare gate repository without `refs/remotes/origin/main` or
+# `refs/heads/main`, it resolves `HEAD^{commit}` explicitly and passes `--base-ref "$base_ref"` so
+# `NO-COMMENTS` checks the ratchet faithfully against the trusted seed commit instead of failing in
+# `Check.resolveDefaultBaseCommit`; `commands.test` stays unchanged and continues comparing
+# candidate branches against `refs/remotes/origin/main` (or `refs/heads/main`).
 build_outputs:
-  command: no-mistakes admit --memory 11GiB --limit "none; measured peak 6.414 GiB phys (8.230 GiB RSS)" --timeout 20m -- env LAKE_CACHE_DIR="$PWD/.lake/cache" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lean --run tools/check.lean
+  command: |
+    set -eu
+    base_ref=$(git rev-parse --verify 'HEAD^{commit}')
+    no-mistakes admit --memory 11GiB --limit "none; measured peak 6.414 GiB phys (8.230 GiB RSS)" --timeout 20m -- env LAKE_CACHE_DIR="$PWD/.lake/cache" LAKE_ARTIFACT_CACHE=true LAKE_RESTORE_ARTIFACTS=true lean --run tools/check.lean --base-ref "$base_ref"
   directories:
     - .lake/cache
   toolchain_files:
