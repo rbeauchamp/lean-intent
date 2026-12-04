@@ -14,7 +14,7 @@
 # Lean's environment extensions unloaded (`LOADED`), refuses a library declaration handed an
 # environment that does not guard against an unloaded environment (`READERS`), and with --tests it
 # lists the repository's tests. no-mistakes
-# honours `test.instructions`, `test.no_surface` and `test.tests_as_evidence` only from the copy of
+# honours `test.instructions`, `test.no_surface`, `test.no_surface_fast_path` and `test.tests_as_evidence` only from the copy of
 # this file on the default branch, so a change to any of them governs the runs that follow its
 # merge.
 #
@@ -235,6 +235,19 @@ test:
     3. Report each claim by how it was established: machine-checked (a Lean proof that the check above built; cite the theorem and the command's exit status), argued (by derivation or by reading; cite the file and lines), observed (executed in this run for this claim), assumed (a hypothesis the change relies on; say why it is trusted) or open (not established; say what would establish it and which issue tracks it).
   # lean-intent has no running product; proof, its check and reading settle its claims.
   no_surface: proceed
+  # Deterministic fast-path for pure worked-example proofs and plain Markdown docs: skips the LLM
+  # Verify analyzer turn once `commands.test` passes cleanly and every changed file is a canonical
+  # 100644 regular file matching `allow_paths` (preserving `test.tests_as_evidence` listing checks).
+  # Core library modules (`LeanIntent/**`), check/audit scripts (`tools/**`), and build/CI/config
+  # files stay outside `allow_paths` and continue running full LLM Verify.
+  no_surface_fast_path:
+    mode: exhaustive-deterministic
+    allow_paths:
+      - "LeanIntentExamples/**/*.lean"
+      - "docs/**/*.md"
+      - "README.md"
+      - "CONTRIBUTING.md"
+    require_reason: "commands.test (`lean --run tools/check.lean` and empty `lean --run tools/check.lean --tests`) exhaustively checks `LeanIntentExamples/` (`LEAN-BUILD` with `--wfail`, `LEAN-MODULE`, `AXIOMS`, `PROCESS`, `CODES`, `NO-COMMENTS`, out-of-tree `REGULA`, `LOADED`, `READERS`, and `--tests`), and the allowlisted Markdown docs have no runtime execution surface; `LeanIntent/**` and `tools/**` stay outside `allow_paths`."
   # lean-intent adds no tests, and this makes the pipeline hold every change to that. no-mistakes
   # runs the listing in a fresh checkout of a change's head and of its base, whose Git index holds
   # exactly that commit's files. Where the index lists no Lean file, the checkout holds no test,
