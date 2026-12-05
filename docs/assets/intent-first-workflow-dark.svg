@@ -5,7 +5,7 @@
       <circle cx="2" cy="2" r="1.2" fill="rgba(148,163,184,0.11)"/>
     </pattern>
   </defs>
-  <rect x="1.2" y="1.2" width="677.6" height="517.6" rx="16" fill="#0D1117" stroke="#30363D" stroke-width="2"/>
+  <rect x="1.2" y="1.2" width="677.6" height="517.6" rx="16" fill="#0D1117" stroke="#6E7681" stroke-width="2"/>
   <rect x="2.5" y="2.5" width="675" height="515" rx="15" fill="url(#dots)"/>
   <text x="30" y="37" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" letter-spacing="1.1" fill="#CBD5E1">INTENT-FIRST METHOD</text>
   <rect x="488" y="16" width="164" height="32" rx="9" fill="#172554" stroke="#60A5FA" stroke-width="1.8"/>
