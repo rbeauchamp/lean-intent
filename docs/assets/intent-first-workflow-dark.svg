@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 520" width="680" height="520" role="img" aria-label="How Lean Intent prevents wrong-spec proofs: describe what you want, stress-test the spec against trivial or vacuous definitions, compare with a blind second reading, confirm in plain English, then build and prove code against your confirmed intent">
+  <title>How Lean Intent Settles Specifications Before Coding</title>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="rgba(148,163,184,0.11)"/>
+    </pattern>
+  </defs>
+  <rect x="1.2" y="1.2" width="677.6" height="517.6" rx="16" fill="#0D1117" stroke="#6E7681" stroke-width="2"/>
+  <rect x="2.5" y="2.5" width="675" height="515" rx="15" fill="url(#dots)"/>
+  <text x="28" y="37" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="700" letter-spacing="0.9" fill="#CBD5E1">SETTLE WHAT YOU MEANT BEFORE CODING</text>
+  <rect x="484" y="16" width="168" height="32" rx="9" fill="#172554" stroke="#60A5FA" stroke-width="1.8"/>
+  <text x="568" y="36.5" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="700" fill="#BFDBFE">Proved in Lean 4</text>
+
+  <g transform="translate(32, 56)">
+    <defs>
+      <marker id="arr-i" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.8" markerHeight="6.8" orient="auto-start-reverse">
+        <path d="M 1 1.2 L 8.8 5 L 1 8.8 z" fill="#94A3B8"/>
+      </marker>
+      <marker id="arr-ic" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="7.0" markerHeight="7.0" orient="auto-start-reverse">
+        <path d="M 1 1.2 L 8.8 5 L 1 8.8 z" fill="#60A5FA"/>
+      </marker>
+    </defs>
+
+    <rect x="116" y="8" width="384" height="64" rx="14" fill="#161B22" stroke="#6E7681" stroke-width="2.4"/>
+    <text x="308" y="37" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#F8FAFC">1. Describe What You Want</text>
+    <text x="308" y="60" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#CBD5E1">Plain-language goals &#x00B7; before any code is written</text>
+
+    <path d="M 244 72 L 244 90 Q 244 100 232 100 L 168 100 Q 156 100 156 110 L 156 118" fill="none" stroke="#60A5FA" stroke-width="3.2" marker-end="url(#arr-ic)"/>
+    <path d="M 372 72 L 372 90 Q 372 100 384 100 L 448 100 Q 460 100 460 110 L 460 118" fill="none" stroke="#94A3B8" stroke-width="2.9" stroke-dasharray="7 5" marker-end="url(#arr-i)"/>
+
+    <rect x="16" y="124" width="280" height="84" rx="14" fill="#161B22" stroke="#60A5FA" stroke-width="2.6"/>
+    <text x="156" y="155" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="750" fill="#F8FAFC">2. Stress-Test the Spec</text>
+    <text x="156" y="178" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#93C5FD">Proves non-triviality</text>
+    <text x="156" y="198" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#CBD5E1">Catches weak or vacuous specs</text>
+
+    <rect x="320" y="124" width="280" height="84" rx="14" fill="#161B22" stroke="#6E7681" stroke-width="2.4" stroke-dasharray="8 6"/>
+    <text x="460" y="155" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18" font-weight="750" fill="#F8FAFC">3. Blind Second Reading</text>
+    <text x="460" y="178" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="650" fill="#F8FAFC">Independent model session</text>
+    <text x="460" y="198" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="600" fill="#CBD5E1">Exposes hidden ambiguities</text>
+
+    <path d="M 156 208 L 156 224 Q 156 232 168 232 L 258 232 Q 270 232 270 240 L 270 244" fill="none" stroke="#60A5FA" stroke-width="3.0" marker-end="url(#arr-ic)"/>
+    <path d="M 460 208 L 460 224 Q 460 232 448 232 L 358 232 Q 346 232 346 240 L 346 244" fill="none" stroke="#94A3B8" stroke-width="2.9" marker-end="url(#arr-i)"/>
+
+    <rect x="28" y="250" width="560" height="72" rx="14" fill="#161B22" stroke="#6E7681" stroke-width="2.4"/>
+    <text x="308" y="281" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#F8FAFC">4. Compare &amp; Confirm in Plain English</text>
+    <text x="308" y="306" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="600" fill="#CBD5E1">Resolve differences &#x00B7; owner verifies what the spec actually says</text>
+
+    <path d="M 308 322 L 308 350" fill="none" stroke="#60A5FA" stroke-width="3.4" marker-end="url(#arr-ic)"/>
+
+    <rect x="28" y="356" width="560" height="72" rx="14" fill="#172554" stroke="#60A5FA" stroke-width="2.8"/>
+    <text x="308" y="387" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="800" fill="#EFF6FF">5. Build &amp; Prove Code Against Confirmed Intent</text>
+    <text x="308" y="412" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13.5" font-weight="650" fill="#BFDBFE">Know your proof matches what you asked for &#x00B7; compiled code checked</text>
+
+    <text x="308" y="452" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#CBD5E1">prevents &quot;wrong spec, right proof&quot; &#x00B7; zero external deps</text>
+  </g>
+</svg>
