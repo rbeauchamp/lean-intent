@@ -1,8 +1,23 @@
-# lean-intent
+# Lean Intent
 
 Formal verification proves that code meets its specification, never that the specification says what its owner meant. A specification that misses the owner's intent is a defect of the same standing as code that misses its specification.
 
-`lean-intent` gives a Lean 4 project—and the coding assistant working in it—a library and method to state what an owner wants as formal properties, check that those properties are adequate before any code is written, have the owner confirm a plain restatement, and prove that implementation code fulfills the record.
+Lean Intent (`rbeauchamp/lean-intent`) gives a Lean 4 project—and the coding assistant working in it—a library and method to state what an owner wants as formal properties, check that those properties are adequate before any code is written, have the owner confirm a plain restatement, and prove that implementation code fulfills the record.
+
+<figure>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/intent-first-workflow-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/intent-first-workflow-light.svg">
+    <img alt="Lean Intent five-stage workflow: 1. Owner Words and Intent branches into 2. IntentRecord with Adequacy O1 to O5 and degenerate-subject rejection and 3. Blind 2nd Model in an independent session, converging at 4. Formal Comparison and Owner Confirmation, then 5. Implementation Refines Record with compiled IR reachability." src="docs/assets/intent-first-workflow-light.svg" width="680" height="520">
+  </picture>
+</p>
+<figcaption>
+
+*Five-stage intent-first workflow checked in Lean's kernel using standard Lean axioms only, zero external dependencies, and zero tests.*
+
+</figcaption>
+</figure>
 
 | Stage / Artifact | Purpose | Owned / Checked by | Details |
 |---|---|---|---|

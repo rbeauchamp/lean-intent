@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 520" width="680" height="520" role="img" aria-label="INTENT-FIRST METHOD">
+  <title>INTENT-FIRST METHOD</title>
+  <defs>
+    <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="rgba(148,163,184,0.11)"/>
+    </pattern>
+  </defs>
+  <rect x="1.2" y="1.2" width="677.6" height="517.6" rx="16" fill="#0D1117" stroke="#30363D" stroke-width="2"/>
+  <rect x="2.5" y="2.5" width="675" height="515" rx="15" fill="url(#dots)"/>
+  <text x="30" y="37" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14.5" font-weight="700" letter-spacing="1.1" fill="#CBD5E1">INTENT-FIRST METHOD</text>
+  <rect x="488" y="16" width="164" height="32" rx="9" fill="#172554" stroke="#60A5FA" stroke-width="1.8"/>
+  <text x="570.0" y="36.5" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="14" font-weight="700" fill="#BFDBFE">&#x22A2; Lean 4 Kernel</text>
+  <g transform="translate(32, 56)">
+    <defs>
+      <marker id="arr-i" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6.8" markerHeight="6.8" orient="auto-start-reverse">
+        <path d="M 1 1.2 L 8.8 5 L 1 8.8 z" fill="#94A3B8"/>
+      </marker>
+      <marker id="arr-ic" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="7.0" markerHeight="7.0" orient="auto-start-reverse">
+        <path d="M 1 1.2 L 8.8 5 L 1 8.8 z" fill="#60A5FA"/>
+      </marker>
+    </defs>
+
+    <rect x="132" y="10" width="352" height="62" rx="14" fill="#161B22" stroke="#6E7681" stroke-width="2.4"/>
+    <text x="308" y="38" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#F8FAFC">1. Owner Words &amp; Intent</text>
+    <text x="308" y="60" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#CBD5E1">capture-intent &#x00B7; settled before code</text>
+
+    <path d="M 244 72 L 244 90 Q 244 100 232 100 L 168 100 Q 156 100 156 110 L 156 118" fill="none" stroke="#60A5FA" stroke-width="3.2" marker-end="url(#arr-ic)"/>
+    <path d="M 372 72 L 372 90 Q 372 100 384 100 L 448 100 Q 460 100 460 110 L 460 118" fill="none" stroke="#94A3B8" stroke-width="2.9" stroke-dasharray="7 5" marker-end="url(#arr-i)"/>
+
+    <rect x="20" y="124" width="272" height="84" rx="14" fill="#161B22" stroke="#60A5FA" stroke-width="2.6"/>
+    <text x="156" y="155" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#F8FAFC">2. IntentRecord</text>
+    <text x="156" y="178" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="700" fill="#93C5FD">Adequacy O1&#x2013;O5</text>
+    <text x="156" y="198" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#CBD5E1">Degenerate-subject reject</text>
+
+    <rect x="324" y="124" width="272" height="84" rx="14" fill="#161B22" stroke="#6E7681" stroke-width="2.4" stroke-dasharray="8 6"/>
+    <text x="460" y="155" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#F8FAFC">3. Blind 2nd Model</text>
+    <text x="460" y="178" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="650" fill="#E2E8F0">Independent Session</text>
+    <text x="460" y="198" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#CBD5E1">No access to first record</text>
+
+    <path d="M 156 208 L 156 224 Q 156 232 168 232 L 258 232 Q 270 232 270 240 L 270 244" fill="none" stroke="#60A5FA" stroke-width="3.0" marker-end="url(#arr-ic)"/>
+    <path d="M 460 208 L 460 224 Q 460 232 448 232 L 358 232 Q 346 232 346 240 L 346 244" fill="none" stroke="#94A3B8" stroke-width="2.9" marker-end="url(#arr-i)"/>
+
+    <rect x="38" y="250" width="540" height="72" rx="14" fill="#161B22" stroke="#6E7681" stroke-width="2.4"/>
+    <text x="308" y="281" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="18.5" font-weight="750" fill="#F8FAFC">4. Formal Comparison &amp; Owner Confirmation</text>
+    <text x="308" y="306" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#CBD5E1">Meets / counterexample &#x00B7; Render &#x00B7; OwnersLog &amp; Trace</text>
+
+    <path d="M 308 322 L 308 350" fill="none" stroke="#60A5FA" stroke-width="3.4" marker-end="url(#arr-ic)"/>
+
+    <rect x="38" y="356" width="540" height="72" rx="14" fill="#172554" stroke="#60A5FA" stroke-width="2.8"/>
+    <text x="308" y="387" text-anchor="middle" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" font-weight="800" fill="#EFF6FF">5. Implementation &#x22A2; Refines Record</text>
+    <text x="308" y="412" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13.5" font-weight="650" fill="#BFDBFE">Refines.meets &#x00B7; strict compiled IR reachability</text>
+
+    <text x="308" y="452" text-anchor="middle" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="13" font-weight="600" fill="#CBD5E1">standard Lean axioms only &#x00B7; zero external deps &#x00B7; zero tests</text>
+  </g>
+</svg>
