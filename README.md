@@ -1,8 +1,27 @@
-# lean-intent
+# Lean Intent
 
 Formal verification proves that code meets its specification, never that the specification says what its owner meant. A specification that misses the owner's intent is a defect of the same standing as code that misses its specification.
 
-`lean-intent` gives a Lean 4 project—and the coding assistant working in it—a library and method to state what an owner wants as formal properties, check that those properties are adequate before any code is written, have the owner confirm a plain restatement, and prove that implementation code fulfills the record.
+Lean Intent (`rbeauchamp/lean-intent`) helps Lean 4 projects—and the coding assistants working in them—settle what is actually wanted before any code is written:
+
+- **Catches weak or vacuous specs early:** Proves your specification is adequate and rejects trivial or degenerate implementations before anyone writes code.
+- **Exposes hidden ambiguities with a blind second reading:** Independently formalizes your plain-language intent in a fresh session and compares both specs formally so disagreements surface up front.
+- **Keeps you in the loop in plain English:** Renders a plain-language restatement for owner sign-off and then proves your implementation fulfills the confirmed record—with zero external dependencies and zero tests.
+
+<figure>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/intent-first-workflow-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/intent-first-workflow-light.svg">
+    <img alt="How Lean Intent settles specifications before coding: 1. Describe What You Want splits into 2. Stress-Test the Spec (proves non-triviality and catches weak or vacuous specs) and 3. Blind Second Reading (independent model session exposing hidden ambiguities), converging at 4. Compare and Confirm in Plain English, then 5. Build and Prove Code Against Confirmed Intent." src="docs/assets/intent-first-workflow-light.svg" width="680" height="520">
+  </picture>
+</p>
+<figcaption>
+
+*How Lean Intent settles specifications before coding: stress-testing the spec, comparing an independent blind reading, confirming in plain English, and proving implementation code against the confirmed record (full stage details, obligations, and trust boundary follow below).*
+
+</figcaption>
+</figure>
 
 | Stage / Artifact | Purpose | Owned / Checked by | Details |
 |---|---|---|---|
