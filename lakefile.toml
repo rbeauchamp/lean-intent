@@ -2,8 +2,15 @@ name = "lean-intent"
 defaultTargets = ["LeanIntent", "LeanIntentExamples"]
 
 [leanOptions]
+warningAsError = true
 autoImplicit = false
 relaxedAutoImplicit = false
+linter.redundantVisibility = true
+linter.extra.unreachableTactic = true
+linter.extra.unnecessarySeqFocus = true
+linter.extra.dupNamespace = true
+linter.omit = true
+linter.unusedVariables.analyzeTactics = true
 
 # Each library is every Lean file under its directory: a submodule glob (`.+`) selects every module
 # whose file lies there, as Lake finds them in the directory, so a feature adds its modules without

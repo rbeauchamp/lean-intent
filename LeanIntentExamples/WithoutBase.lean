@@ -1,6 +1,5 @@
 module
 
-public import LeanIntent.Declared
 public import LeanIntentExamples.Recursive
 import all Init.Prelude
 

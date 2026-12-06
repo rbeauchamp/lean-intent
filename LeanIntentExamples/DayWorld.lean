@@ -2,7 +2,6 @@ module
 
 public import LeanIntent.Explain
 public import LeanIntent.Generic
-public import LeanIntent.Progress
 
 public section
 
@@ -10,7 +9,7 @@ namespace LeanIntentExamples.DayWorld
 
 open LeanIntent
 
-structure DayWorld (Ctx Act Obs E : Type) where
+structure Day (Ctx Act Obs E : Type) where
   length : Nat
   night : Nat → Bool
   cost : Nat → Ctx → Act → E
@@ -20,25 +19,25 @@ abbrev NightHalf (length start t : Nat) : Prop := (t + start) % length < length 
 
 @[expose] def quarter (length start t : Nat) : Nat := (t + start) % length * 4 / length
 
-@[expose] def halves (Ctx Act Obs E : Type) : Clause (DayWorld Ctx Act Obs E) :=
+@[expose] def halves (Ctx Act Obs E : Type) : Clause (Day Ctx Act Obs E) :=
   ⟨"each day has a daytime half and a night half of equal length", fun w =>
     0 < w.length ∧ w.length % 2 = 0 ∧
       ∃ start, ∀ t, w.night t = true ↔ NightHalf w.length start t⟩
 
-@[expose] def nightCostsMore (Ctx Act Obs E : Type) [LT E] : Clause (DayWorld Ctx Act Obs E) :=
+@[expose] def nightCostsMore (Ctx Act Obs E : Type) [LT E] : Clause (Day Ctx Act Obs E) :=
   ⟨"at night every action costs more energy", fun w =>
     ∀ c a t t', w.night t = true → w.night t' = false → w.cost t' c a < w.cost t c a⟩
 
-@[expose] def tellsDayFromNight (Ctx Act Obs E : Type) : Clause (DayWorld Ctx Act Obs E) :=
+@[expose] def tellsDayFromNight (Ctx Act Obs E : Type) : Clause (Day Ctx Act Obs E) :=
   ⟨"the agent can always tell day from night", fun w =>
     ∀ t t' c c', w.sees t c = w.sees t' c' → w.night t = w.night t'⟩
 
-@[expose] def seesQuarter (Ctx Act Obs E : Type) : Clause (DayWorld Ctx Act Obs E) :=
+@[expose] def seesQuarter (Ctx Act Obs E : Type) : Clause (Day Ctx Act Obs E) :=
   ⟨"the agent can always see where in the day it is, at least to a quarter of the day", fun w =>
     ∃ start, ∀ t t' c c', w.sees t c = w.sees t' c' →
       quarter w.length start t = quarter w.length start t'⟩
 
-@[expose] def dayCycle (Ctx Act Obs E : Type) [LT E] : IntentRecord (DayWorld Ctx Act Obs E) where
+@[expose] def dayCycle (Ctx Act Obs E : Type) [LT E] : IntentRecord (Day Ctx Act Obs E) where
   shape := .bundle (fun w => w.length) ⟨"night", Nat, Bool, fun w => w.night⟩
     [⟨"cost", Nat × Ctx × Act, E, fun w p => w.cost p.1 p.2.1 p.2.2⟩,
       ⟨"sees", Nat × Ctx, Obs, fun w p => w.sees p.1 p.2⟩]
@@ -49,9 +48,33 @@ abbrev NightHalf (length start t : Nat) : Prop := (t + start) % length < length 
     ⟨"costs less", E × E, fun p => p.1 < p.2⟩,
     ⟨"in quarter", Nat × Nat × Nat × Nat, fun p => quarter p.1 p.2.1 p.2.2.1 = p.2.2.2⟩]
 
+theorem exists_tick {length : Nat} (start k : Nat) (hk : k < length) :
+    ∃ t, (t + start) % length = k := by
+  refine ⟨k + (length - start % length), ?_⟩
+  have hd := Nat.div_add_mod start length
+  have hm := Nat.mod_lt start (Nat.lt_of_le_of_lt (Nat.zero_le k) hk)
+  have e : k + (length - start % length) + start = k + length * (start / length + 1) := by
+    rw [Nat.mul_succ]
+    omega
+  rw [e, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hk]
+
+theorem exists_night_and_day {Ctx Act Obs E : Type} {w : Day Ctx Act Obs E}
+    (h : (halves Ctx Act Obs E).holds w) :
+    ∃ t t', w.night t = true ∧ w.night t' = false := by
+  obtain ⟨hpos, heven, s, hs⟩ := h
+  obtain ⟨t, ht⟩ := exists_tick (length := w.length) s 0 hpos
+  obtain ⟨t', ht'⟩ := exists_tick (length := w.length) s (w.length / 2) (by omega)
+  refine ⟨t, t', (hs t).mpr ?_, ?_⟩
+  · show (t + s) % w.length < w.length / 2
+    omega
+  · have : ¬ w.night t' = true := fun hn => by
+      have : (t' + s) % w.length < w.length / 2 := (hs t').mp hn
+      omega
+    simpa using this
+
 variable {Ctx Act Obs E : Type} [LT E]
 
-theorem dayCycle_meets {w : DayWorld Ctx Act Obs E} :
+theorem dayCycle_meets {w : Day Ctx Act Obs E} :
     (dayCycle Ctx Act Obs E).Meets w ↔
       (0 < w.length ∧ w.length % 2 = 0 ∧
         ∃ start, ∀ t, w.night t = true ↔ NightHalf w.length start t) ∧
@@ -90,7 +113,7 @@ theorem nightHalf_iff_quarter {length : Nat} (hpos : 0 < length) (heven : length
 
 @[expose] def quarterIndex (length start t : Nat) : Fin 4 := ⟨min (quarter length start t) 3, by omega⟩
 
-@[expose] def clockWorld (length start : Nat) (lo hi : E) (sight : Fin 4 → Obs) : DayWorld Ctx Act Obs E where
+@[expose] def clockWorld (length start : Nat) (lo hi : E) (sight : Fin 4 → Obs) : Day Ctx Act Obs E where
   length := length
   night t := decide (NightHalf length start t)
   cost t _ _ := if NightHalf length start t then hi else lo
@@ -122,7 +145,7 @@ theorem clockWorld_meets {length start : Nat} {lo hi : E} {sight : Fin 4 → Obs
     rw [decide_eq_decide, nightHalf_iff_quarter hpos heven, nightHalf_iff_quarter hpos heven,
       hq t t' h]
 
-@[expose] def dayOrNightOnly (lo hi : E) (o₁ o₂ : Obs) : DayWorld Ctx Act Obs E :=
+@[expose] def dayOrNightOnly (lo hi : E) (o₁ o₂ : Obs) : Day Ctx Act Obs E :=
   { clockWorld (Ctx := Ctx) (Act := Act) 4 0 lo hi (fun _ => o₁) with
     sees := fun t _ => if NightHalf 4 0 t then o₁ else o₂ }
 
@@ -171,30 +194,6 @@ theorem dayCycle_o3 (c : Ctx) (a : Act) {lo hi : E} (hirr : ¬ lo < lo) (sight :
     change (0 + s) % 2 * 4 / 2 = (1 + s) % 2 * 4 / 2 at this
     omega
 
-theorem exists_tick {length : Nat} (start k : Nat) (hk : k < length) :
-    ∃ t, (t + start) % length = k := by
-  refine ⟨k + (length - start % length), ?_⟩
-  have hd := Nat.div_add_mod start length
-  have hm := Nat.mod_lt start (Nat.lt_of_le_of_lt (Nat.zero_le k) hk)
-  have e : k + (length - start % length) + start = k + length * (start / length + 1) := by
-    rw [Nat.mul_succ]
-    omega
-  rw [e, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hk]
-
-omit [LT E] in
-theorem exists_night_and_day {w : DayWorld Ctx Act Obs E} (h : (halves Ctx Act Obs E).holds w) :
-    ∃ t t', w.night t = true ∧ w.night t' = false := by
-  obtain ⟨hpos, heven, s, hs⟩ := h
-  obtain ⟨t, ht⟩ := exists_tick (length := w.length) s 0 hpos
-  obtain ⟨t', ht'⟩ := exists_tick (length := w.length) s (w.length / 2) (by omega)
-  refine ⟨t, t', (hs t).mpr ?_, ?_⟩
-  · show (t + s) % w.length < w.length / 2
-    omega
-  · have : ¬ w.night t' = true := fun hn => by
-      have : (t' + s) % w.length < w.length / 2 := (hs t').mp hn
-      omega
-    simpa using this
-
 theorem dayCycle_o4 (c : Ctx) (a : Act) (e : E) (o : Obs) (hirr : ∀ x : E, ¬ x < x) :
     O4 (dayCycle Ctx Act Obs E) := by
   refine o4_of_idle _ ⟨?_, ?_⟩ ?_
@@ -237,11 +236,11 @@ theorem dayCycle_not_o5_eq {lo hi : E} (hlt : lo < hi) {sight : Fin 4 → Obs}
     (hsight : ∀ i j, sight i = sight j → i = j) : ¬ O5 (dayCycle Ctx Act Obs E) .eq :=
   not_o5_eq (clockWorld_meets (length := 2) (start := 0) (by decide) (by decide) hlt hsight)
     (clockWorld_meets (length := 4) (start := 0) (by decide) (by decide) hlt hsight)
-    (fun h => absurd (congrArg DayWorld.length h) (show (2 : Nat) ≠ 4 by decide))
+    (fun h => absurd (congrArg Day.length h) (show (2 : Nat) ≠ 4 by decide))
 
 theorem dayCycle_o5_widest : O5 (dayCycle Ctx Act Obs E) .widest := o5_widest _
 
-@[expose] def everyDayAlike : Consequence (DayWorld Ctx Act Obs E) :=
+@[expose] def everyDayAlike : Consequence (Day Ctx Act Obs E) :=
   ⟨"every day lasts the same even number of ticks, at least two, placed alike", .entailment,
     fun w => 2 ≤ w.length ∧ w.length % 2 = 0 ∧ ∀ t, w.night (t + w.length) = w.night t⟩
 
@@ -255,7 +254,7 @@ theorem everyDayAlike_holds : (everyDayAlike (Ctx := Ctx) (Act := Act) (Obs := O
   show (t + w.length + s) % w.length < _ ↔ (t + s) % w.length < _
   rw [Nat.add_right_comm, Nat.add_mod_right]
 
-@[expose] def nightAlwaysDearer : Consequence (DayWorld Ctx Act Obs E) :=
+@[expose] def nightAlwaysDearer : Consequence (Day Ctx Act Obs E) :=
   ⟨"every action costs more at any night moment than at any daytime moment", .entailment,
     fun w => ∀ c a t t', w.night t = true → w.night t' = false → w.cost t' c a < w.cost t c a⟩
 
@@ -263,7 +262,7 @@ theorem nightAlwaysDearer_holds : (nightAlwaysDearer (Ctx := Ctx) (Act := Act) (
     (E := E)).HoldsOf (dayCycle Ctx Act Obs E) :=
   fun _ hw => (dayCycle_meets.mp hw).2.1
 
-@[expose] def tellsDayFromNightAlways : Consequence (DayWorld Ctx Act Obs E) :=
+@[expose] def tellsDayFromNightAlways : Consequence (Day Ctx Act Obs E) :=
   ⟨"what the agent sees always tells day from night", .entailment,
     fun w => ∀ t t' c c', w.sees t c = w.sees t' c' → w.night t = w.night t'⟩
 
@@ -271,7 +270,7 @@ theorem tellsDayFromNightAlways_holds : (tellsDayFromNightAlways (Ctx := Ctx) (A
     (Obs := Obs) (E := E)).HoldsOf (dayCycle Ctx Act Obs E) :=
   fun _ hw => (dayCycle_meets.mp hw).2.2.1
 
-@[expose] def seesQuarterOfDay : Consequence (DayWorld Ctx Act Obs E) :=
+@[expose] def seesQuarterOfDay : Consequence (Day Ctx Act Obs E) :=
   ⟨"what the agent sees always tells it which quarter of the day it is in", .entailment,
     fun w => ∃ start, ∀ t t' c c', w.sees t c = w.sees t' c' →
       quarter w.length start t = quarter w.length start t'⟩
@@ -280,7 +279,7 @@ theorem seesQuarterOfDay_holds : (seesQuarterOfDay (Ctx := Ctx) (Act := Act) (Ob
     (E := E)).HoldsOf (dayCycle Ctx Act Obs E) :=
   fun _ hw => (dayCycle_meets.mp hw).2.2.2
 
-@[expose] def longDay : Consequence (DayWorld Ctx Act Obs E) :=
+@[expose] def longDay : Consequence (Day Ctx Act Obs E) :=
   ⟨"a day may last 1000 ticks", .possibility, fun w => w.length = 1000⟩
 
 theorem longDay_holds {lo hi : E} (hlt : lo < hi) {sight : Fin 4 → Obs}
@@ -289,11 +288,11 @@ theorem longDay_holds {lo hi : E} (hlt : lo < hi) {sight : Fin 4 → Obs}
       (dayCycle Ctx Act Obs E) :=
   ⟨clockWorld 1000 0 lo hi sight, clockWorld_meets (by decide) (by decide) hlt hsight, rfl⟩
 
-@[expose] def dayOrNightOnlyWorld (lo hi : E) (o₁ o₂ : Obs) : Consequence (DayWorld Ctx Act Obs E) :=
+@[expose] def dayOrNightOnlyWorld (lo hi : E) (o₁ o₂ : Obs) : Consequence (Day Ctx Act Obs E) :=
   ⟨"the agent may see only whether it is day or night", .possibility,
     fun w => w = dayOrNightOnly lo hi o₁ o₂⟩
 
-@[expose] def varyingNight (lo hi hi' : E) (sight : Fin 4 → Obs) : DayWorld Ctx Act Obs E :=
+@[expose] def varyingNight (lo hi hi' : E) (sight : Fin 4 → Obs) : Day Ctx Act Obs E :=
   { clockWorld (Ctx := Ctx) (Act := Act) 4 0 lo hi sight with
     cost := fun t _ _ => if NightHalf 4 0 t then (if t % 4 = 0 then hi else hi') else lo }
 
@@ -314,7 +313,7 @@ theorem varyingNight_meets {lo hi hi' : E} (hlt : lo < hi) (hlt' : lo < hi')
   · exact hlt
   · exact hlt'
 
-@[expose] def nightCostVaries : Consequence (DayWorld Ctx Act Obs E) :=
+@[expose] def nightCostVaries : Consequence (Day Ctx Act Obs E) :=
   ⟨"an action may cost more at one night moment than at another", .possibility,
     fun w => ∃ c a t t', w.night t = true ∧ w.night t' = true ∧ w.cost t c a ≠ w.cost t' c a⟩
 
@@ -433,7 +432,7 @@ structure World where
   E : Type
   lt : LT E
 
-@[expose] def family : Family World (fun p => DayWorld p.Ctx p.Act p.Obs p.E) :=
+@[expose] def family : Family World (fun p => Day p.Ctx p.Act p.Obs p.E) :=
   fun p => @dayCycle p.Ctx p.Act p.Obs p.E p.lt
 
 @[expose] def Good (p : World) : Prop :=

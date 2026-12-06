@@ -1,10 +1,6 @@
 module
 
-public import LeanIntent.Cone
-public import LeanIntent.Declared
 public import LeanIntent.MachineDeclared
-public import LeanIntent.Loaded
-public import Lean.Util.CollectAxioms
 
 public section
 

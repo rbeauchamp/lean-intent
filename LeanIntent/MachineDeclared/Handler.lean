@@ -1,7 +1,6 @@
 module
 
 public import LeanIntent.Machines
-public import LeanIntent.Declared.Handler
 
 public section
 

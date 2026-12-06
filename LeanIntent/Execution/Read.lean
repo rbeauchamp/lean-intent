@@ -1,13 +1,9 @@
 module
 
-public import Lean
-public import Std.Data.HashMap.Lemmas
-public import LeanIntent.Execution
 public import LeanIntent.Execution.Code
 public import LeanIntent.Execution.Worker
 public import LeanIntent.Implementation.Read
 public import LeanIntent.Imported
-public import LeanIntent.Loaded
 
 public section
 
@@ -159,7 +155,7 @@ theorem pushNew_mem (queued : Std.HashSet Name) (acc rs : List Name) :
           · exact .inr hx
       · simp only [List.mem_cons, Cone.mem_insert, not_or]
         constructor
-        · rintro ((rfl | hx) | ⟨hx, hne, hnqx⟩)
+        · rintro ((rfl | hx) | ⟨hx, _, hnqx⟩)
           · exact .inr ⟨.inl rfl, hnq⟩
           · exact .inl hx
           · exact .inr ⟨.inr hx, hnqx⟩

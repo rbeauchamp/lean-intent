@@ -558,10 +558,6 @@ theorem restatementFindings_eq_nil_iff {rev : Revision} {s : Restatement} :
   have hyes := any_counted (p := p) (o := o) (log := log) (test := rev.answersNow .restatement)
     (v := fun _ a => a.verdict == .confirmed) (T := fun _ a => a.verdict = .confirmed)
     (fun _ _ => by simp)
-  have howner := any_counted (p := p) (o := o) (log := log) (test := rev.answersNow .restatement)
-    (v := fun _ a => a.verdict == .confirmed && a.author.delegation == none)
-    (T := fun _ a => a.verdict = .confirmed ∧ a.author.delegation = none)
-    (fun _ _ => by simp)
   unfold restatementFindings
   simp only []
   split

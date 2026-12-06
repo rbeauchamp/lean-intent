@@ -539,7 +539,7 @@ theorem stopTok_sep (esc : String → Bool) (t u : Tok) (ts : List Tok) :
   · have key : Stop ([' '] ++ render esc (u :: ts)) ∧
         (∀ c, ([' '] ++ render esc (u :: ts)).head? = some c → c.isDigit = false) ∧
         ∀ c, ([' '] ++ render esc (u :: ts)).head? = some c → c ≠ '=' := by
-      refine ⟨⟨by simp [continues], ?_⟩, ?_, ?_⟩ <;> simp <;> decide
+      refine ⟨⟨by simp [continues], ?_⟩, ?_, ?_⟩ <;> simp; decide
     cases t <;> first | exact key.1 | exact key.2.1 | exact key.2.2 | trivial
 
 theorem dropWhile_space (esc : String → Bool) (t : Tok) (hwf : t.WF) (r : List Char) :
@@ -563,7 +563,7 @@ theorem lexAux_spaces (f : Nat) (sp r : List Char) (hsp : ∀ c ∈ sp, c = ' ')
 theorem lexAux_render (esc : String → Bool) :
     (ts : List Tok) → (∀ t ∈ ts, t.WF) → (f : Nat) → ts.length < f →
     lexAux f (render esc ts) = some ts
-  | [], _, f + 1, _ => by simp [render, lexAux]
+  | [], _, _ + 1, _ => by simp [render, lexAux]
   | [t], hwf, f + 1, hf => by
     have ht := hwf t (List.mem_singleton_self _)
     have h1 := lexOne_text esc t ht [] (by cases t <;> simp [StopTok, Stop, continues])

@@ -147,7 +147,7 @@ theorem hexChar_spec :
 theorem hexValue4?_hex4 {n : Nat} (h : n < 0x10000) :
     hexValue4? (hexChar (n / 4096 % 16)) (hexChar (n / 256 % 16)) (hexChar (n / 16 % 16))
       (hexChar (n % 16)) = some n := by
-  simp [hexValue4?, (hexChar_spec _ (Nat.mod_lt _ (by decide : 16 > 0))).1] <;> omega
+  simp [hexValue4?, (hexChar_spec _ (Nat.mod_lt _ (by decide : 16 > 0))).1]; omega
 
 theorem lt_of_concealing {c : Char} (h : concealing c = true) : c.toNat < 0x10000 := by
   simp only [concealing, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h

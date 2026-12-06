@@ -124,7 +124,7 @@ theorem psLevel_prLevel (l : Level) :
         have low : ∀ f, 2 * (tl ++ [Tok.plus, .num 1]).length + 1 ≤ f → ∀ rest,
             rest.head? ≠ some .plus →
             psLevel f ((tl ++ [Tok.plus, .num 1]) ++ rest) = some (.succ l, rest) := by
-          intro f hf rest hr
+          intro f hf rest _
           obtain ⟨f, rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
           simp only [List.length_append, List.length_cons, List.length_nil] at hf
           simp only [List.append_assoc, List.cons_append, List.nil_append]
@@ -161,7 +161,6 @@ theorem psLevel_prLevel (l : Level) :
         · exact psLevelAtom_paren _ _ fun f hf rest _ => low f hf rest
         · exact fun f hf rest _ => low f hf rest
   | param n =>
-    have hp : prLevel (.param n) true = prLevel (.param n) false := rfl
     cases hn : atomOk n with
     | false => simp [prLevel, hn]
     | true =>
@@ -612,7 +611,7 @@ theorem atomStart_pr (bare : Name → Bool) (e : Expr) :
   | lit l =>
     intro sc p ts hp h
     cases l <;> simp [pr, hp] at h <;> subst h <;> rfl
-  | app f a ihf iha =>
+  | app f a ihf _ =>
     intro sc p ts hp h
     simp only [pr, Option.bind_eq_bind] at h
     cases htf : pr bare sc f .head <;> cases hta : pr bare sc a .arg <;> simp [htf, hta] at h
@@ -718,7 +717,7 @@ theorem claims (bare : Name → Bool) (e : Expr) : ∀ sc : List Name,
     refine claims_of_atom (fun p => by simp [pr]) fun ts hts => ?_
     simp only [pr] at hts
     split at hts
-    · next n hn =>
+    · next n _ =>
       split at hts
       · next hok =>
         simp only [Option.some.injEq] at hts; subst hts
@@ -781,8 +780,8 @@ theorem claims (bare : Name → Bool) (e : Expr) : ∀ sc : List Name,
       have hT := claimT_of_S (pr_eq_of_needsParen (by simp [needsParen, hz, Prec.tight]))
         (fun ts hts => by
           rw [pr_sort_eq hz rfl] at hts
-          rcases prSort_cases hts with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨l', tl, rfl, htl, rfl⟩ |
-              ⟨tl, htl, rfl⟩
+          rcases prSort_cases hts with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨l', tl, rfl, _, rfl⟩ |
+              ⟨tl, _, rfl⟩
           · simp [isZero] at hz
           all_goals exact ⟨_, _, rfl, rfl⟩) hS
       have hA := claimA_of_T (by rw [pr_prec _ _ _ .arg]; simp [needsParen, hz, Prec.tight]) hT
@@ -791,14 +790,14 @@ theorem claims (bare : Name → Bool) (e : Expr) : ∀ sc : List Name,
     intro sc
     cases l with
     | strVal s =>
-      refine claims_of_atom (fun p => by simp [pr]) fun ts hts => ?_
+      refine claims_of_atom (fun _ => by simp [pr]) fun ts hts => ?_
       simp only [pr, Option.some.injEq] at hts; subst hts
       refine ⟨rfl, fun rest _ f hf => ?_⟩
       obtain ⟨f, rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
       rfl
     | natVal n =>
       have hS : ClaimS bare sc (.lit (.natVal n)) := by
-        intro ts hts rest hr f hf
+        intro ts hts rest _ f hf
         simp only [pr, Prec.tight, paren_false, Option.some.injEq] at hts; subst hts
         obtain ⟨f, rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
         rfl

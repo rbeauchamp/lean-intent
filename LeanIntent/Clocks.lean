@@ -933,7 +933,7 @@ theorem lenDet_of_injective {b g r : Ty} {o m : Nat} (x₀ : muTy b g r o r.muN 
   · intro c hc
     cases hs : stepCtor r o m c
     · exact .inl rfl
-    · obtain ⟨f, hf, hh, k, hk⟩ := stepNode ⟨c, hc⟩ hs
+    · obtain ⟨f, hf, hh, k, _⟩ := stepNode ⟨c, hc⟩ hs
       refine .inr (restUnique_iff.mpr ⟨fun d d' => ?_, fun f' hf' u v => ?_⟩)
       · have := @hi (.node ⟨c, hc⟩ d k) (.node ⟨c, hc⟩ d' k)
           (by rw [treeLen_node_some hh, treeLen_node_some hh])
@@ -2277,7 +2277,7 @@ theorem Ty.not_stray_of_namesClock_eq_false : (t : Ty) → t.namesClock = false 
                 .inl (by rw [Ty.pathNamesClock_ctorData]; exact hd')⟩
             rw [ht] at this
             exact Bool.noConfusion this
-        have hsz : sizeOf (g.ctorData l 0) ≤ sizeOf g := Ty.sizeOf_ctorData_le g l 0
+        have : sizeOf (g.ctorData l 0) ≤ sizeOf g := Ty.sizeOf_ctorData_le g l 0
         rw [Ty.dataStrayClock_eq]
         exact (Ty.not_stray_of_namesClock_eq_false (g.ctorData l 0) hd0).2
       have hts := Place.treeStray_eq_false ht (fun _ => hbf) hd r.items i
@@ -2311,7 +2311,7 @@ theorem Ty.not_stray_of_namesClock_eq_false : (t : Ty) → t.namesClock = false 
                 .inl (by rw [Ty.pathNamesClock_ctorData]; exact hd')⟩
             rw [ht] at this
             exact Bool.noConfusion this
-        have hsz : sizeOf (g.ctorData l 0) ≤ sizeOf g := Ty.sizeOf_ctorData_le g l 0
+        have : sizeOf (g.ctorData l 0) ≤ sizeOf g := Ty.sizeOf_ctorData_le g l 0
         rw [Ty.dataStrayClock_eq]
         exact (Ty.not_stray_of_namesClock_eq_false (g.ctorData l 0) hd0).2
       have hts := Place.treeStray_eq_false ht hb hd r.items i
@@ -2421,11 +2421,11 @@ theorem Ty.namedClock_of_namesClock : (t : Ty) → t.namesClock = true → Nonem
     rcases h with hb | ⟨hg, m, _, hr, c, hc, hi, hd | ⟨f, hf, ha⟩⟩
     · exact (Ty.namedClock_of_namesClock b hb).elim fun o => ⟨.muBase g r i o⟩
     · rw [Ty.pathNamesClock_ctorData] at hd
-      have hsz : sizeOf (g.ctorData m c) ≤ sizeOf g := Ty.sizeOf_ctorData_le g m c
+      have : sizeOf (g.ctorData m c) ≤ sizeOf g := Ty.sizeOf_ctorData_le g m c
       exact (Ty.namedClock_of_namesClock (g.ctorData m c) hd).elim fun o =>
         ⟨.muData b g r i m c hg hr hc hi o⟩
     · rw [Ty.pathNamesClock_ctorArg] at ha
-      have hsz : sizeOf (g.ctorArg m c f) ≤ sizeOf g := Ty.sizeOf_ctorArg_le g m c f
+      have : sizeOf (g.ctorArg m c f) ≤ sizeOf g := Ty.sizeOf_ctorArg_le g m c f
       exact (Ty.namedClock_of_namesClock (g.ctorArg m c f) ha).elim fun o =>
         ⟨.muArg b g r i m c f hg hr hc hi hf o⟩
   | .muAt b g r j i, h => by
@@ -2434,11 +2434,11 @@ theorem Ty.namedClock_of_namesClock : (t : Ty) → t.namesClock = true → Nonem
     rcases h with ⟨hg, ⟨hr, hb⟩ | ⟨m, _, hr, c, hc, hi, hd | ⟨f, hf, ha⟩⟩⟩
     · exact (Ty.namedClock_of_namesClock b hb).elim fun o => ⟨.muAtBase g r j i hg hr o⟩
     · rw [Ty.pathNamesClock_ctorData] at hd
-      have hsz : sizeOf (g.ctorData m c) ≤ sizeOf g := Ty.sizeOf_ctorData_le g m c
+      have : sizeOf (g.ctorData m c) ≤ sizeOf g := Ty.sizeOf_ctorData_le g m c
       exact (Ty.namedClock_of_namesClock (g.ctorData m c) hd).elim fun o =>
         ⟨.muAtData b g r j i m c hg hr hc hi o⟩
     · rw [Ty.pathNamesClock_ctorArg] at ha
-      have hsz : sizeOf (g.ctorArg m c f) ≤ sizeOf g := Ty.sizeOf_ctorArg_le g m c f
+      have : sizeOf (g.ctorArg m c f) ≤ sizeOf g := Ty.sizeOf_ctorArg_le g m c f
       exact (Ty.namedClock_of_namesClock (g.ctorArg m c f) ha).elim fun o =>
         ⟨.muAtArg b g r j i m c f hg hr hc hi hf o⟩
 termination_by t => sizeOf t

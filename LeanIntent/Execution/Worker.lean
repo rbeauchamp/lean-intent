@@ -1,7 +1,6 @@
 module
 
 public import LeanIntent.Execution
-public import LeanIntent.Codec.Text
 
 public section
 

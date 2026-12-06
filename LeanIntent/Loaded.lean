@@ -1,6 +1,5 @@
 module
 
-public import Lean.CoreM
 public import Lean.Class
 
 public section

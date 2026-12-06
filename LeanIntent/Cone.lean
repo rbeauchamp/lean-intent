@@ -1,6 +1,5 @@
 module
 
-public import Lean.CoreM
 public import Std.Data.HashSet.Lemmas
 public import LeanIntent.Loaded
 
