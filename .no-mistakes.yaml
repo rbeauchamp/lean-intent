@@ -4,7 +4,8 @@
 # `test` is no-mistakes' fixed name for one of its steps and for the key below; lean-intent itself
 # has no tests. Every claim the library makes about itself is a theorem Lean's kernel checks, and
 # tools/check.lean is the repository's one check program: it builds the library with warnings as
-# errors, refuses a Lean file that is not a `module` file, audits the axioms every declaration
+# errors, refuses a Lean file that is not a `module` file, checks duplicate/subsumed and unused
+# direct imports (`IMPORTS`), audits the axioms every declaration
 # rests on and the runtime functions its compiled code calls, runs the audit of declared types'
 # codes over every declaration (through tools/codes.lean, a program it runs because it is not
 # itself built against the library), enforces the Lean comment ratchet (`NO-COMMENTS` against
@@ -96,7 +97,7 @@
 # the code audit did for more than an hour on a larger module on 2026-11-05 (issue 59). In the
 # commands configured in this file, every invocation of `lean --run tools/check.lean` runs through
 # `no-mistakes admit --timeout 20m` (1200 seconds), and every invocation of
-# `lean --run tools/check.lean --tests` runs through `no-mistakes admit --timeout 13m` (780
+# `lean --run tools/check.lean --tests` runs through `no-mistakes admit --timeout 16m` (960
 # seconds); GitHub Actions (`.github/workflows/check.yml`) still runs `lean --run tools/check.lean`
 # and `lean --run tools/check.lean --tests` directly without `no-mistakes admit`. Waiting in the
 # heavy-work admission queue never counts against `admit --timeout` or a declared `heavy_steps`
@@ -114,25 +115,25 @@
 # a process that detaches into a new session (for example via `setsid`) while keeping the inherited
 # share descriptors keeps the share until it ends.
 #
-# At the pipeline step level, `heavy_steps.test` declares `timeout: 34m` (covering `commands.test`'s
-# sequential `20m` check + `13m` listing plus `1m` for shell overhead between them, above the 30m
+# At the pipeline step level, `heavy_steps.test` declares `timeout: 37m` (covering `commands.test`'s
+# sequential `20m` check + `16m` listing plus `1m` for shell overhead between them, above the 30m
 # `heavy_work.default_timeout`), so the daemon acquires the `11GiB` share before starting the
 # `commands.test` timer (excluding admission queue wait) while each inner `admit --timeout` bounds
-# its own check to the tighter of `20m` or `13m` and the enclosing share's remaining wall-clock
-# time. Likewise, `test.tests_as_evidence.list_timeout: 27m` sets the shared command deadline
-# checked across the two-sided test-listing comparison (`2 * 13m` plus `1m` headroom), covering
+# its own check to the tighter of `20m` or `16m` and the enclosing share's remaining wall-clock
+# time. Likewise, `test.tests_as_evidence.list_timeout: 33m` sets the shared command deadline
+# checked across the two-sided test-listing comparison (`2 * 16m` plus `1m` headroom), covering
 # different work by route: during Verify (the Test step), the daemon acquires `heavy_steps.test`'s
-# `11GiB` share before starting the `27m` clock (overriding `heavy_steps.test`'s `34m` timeout for
-# that comparison and excluding admission queue wait), so the `27m` clock covers staging the
+# `11GiB` share before starting the `33m` clock (overriding `heavy_steps.test`'s `37m` timeout for
+# that comparison and excluding admission queue wait), so the `33m` clock covers staging the
 # candidate tree, the base and head scratch checkouts, and both `list_command` runs while each
-# side's nested `admit --timeout 13m` bounds that side to the tighter of `13m` and the remaining
-# `27m` budget; during Push or CI repair (outside `heavy_steps.test`), no-mistakes compares an
+# side's nested `admit --timeout 16m` bounds that side to the tighter of `16m` and the remaining
+# `33m` budget; during Push or CI repair (outside `heavy_steps.test`), no-mistakes compares an
 # existing commit without staging a candidate tree—when Push needs a two-sided listing, it compares
 # against the tree last checked by Verify if a usable receipt exists and otherwise resolves the
 # branch base, while CI repair compares against the previously published head (which need not be
-# the repair's branch base)—and the `27m` comparison clock starts before the two standalone `admit`
+# the repair's branch base)—and the `33m` comparison clock starts before the two standalone `admit`
 # calls, so both sides' `6GiB` admission queue waits, both sides' scratch checkouts, and both
-# `list_command` runs count against the `27m` outer budget. That `27m` command deadline is not a
+# `list_command` runs count against the `33m` outer budget. That `33m` command deadline is not a
 # hard bound on the comparison's return time: after the final listing's deadline check,
 # no-mistakes parses the output, removes the scratch checkout, and compares identifiers without
 # another deadline check. Finally,
@@ -153,22 +154,22 @@
 # established or removal fails, and retained staging blocks subsequent builds and publication until
 # reaped.
 #
-# Each inner `admit --timeout` (`20m` for `check.lean`, `13m` for `--tests`) is at least three
+# Each inner `admit --timeout` (`20m` for `check.lean`, `16m` for `--tests`) is at least three
 # times the longest duration measured for its check, rounded up to a whole minute, giving an
 # inner-command allowance once admitted for runs slowed by heavier load than the measurements saw
 # and the library's growth until the next measurement. That three-times margin applies only to the
 # inner `admit` clock and can still be cut short by an enclosing outer deadline whenever work
 # outside the inner command exhausts the outer headroom: in Push or CI repair test-listing
 # comparisons (outside `heavy_steps.test`, comparing an existing commit without staging a candidate
-# tree), the shared `27m` (`1620s`) `list_timeout` clock starts before the two standalone `admit`
+# tree), the shared `33m` (`1980s`) `list_timeout` clock starts before the two standalone `admit`
 # calls, so both sides' admission waits and scratch-checkout/Git/shell overhead count against it
-# (two listings at `3 * 250.56 = 751.68` seconds each take `1503.36` seconds, leaving `116.64`
-# seconds—under two minutes—for both queue waits and checkout/Git/shell overhead); in
+# (two listings at `3 * 309.68 = 929.04` seconds each take `1858.08` seconds, leaving `121.92`
+# seconds—just over two minutes—for both queue waits and checkout/Git/shell overhead); in
 # `build_outputs` seed builds, `build_outputs.timeout` (`30m`) starts before `admit --timeout 20m`,
 # so checkout, admission queue wait, and storing `.lake/cache` count against `30m` and can cut the
 # seed short if they exceed the remaining headroom (`10m` when `check.lean` uses its full `20m`
 # allowance); and inside `heavy_steps.test` (where admission queue wait is excluded from both the
-# `34m` `commands.test` timer and the `27m` `list_timeout` timer), each nested `admit` is bounded
+# `37m` `commands.test` timer and the `33m` `list_timeout` timer), each nested `admit` is bounded
 # by the tighter of its own `--timeout` and the enclosing deadline's remaining time, so overhead
 # exceeding the remaining headroom (`1m` when the inner checks use their full allowances: shell
 # overhead in `commands.test`, or candidate-tree staging and scratch checkouts in a Verify-step
@@ -224,13 +225,19 @@
 # (`3 * 118.99 = 356.97` seconds, well below 1200), built/warm-cache `lean --run tools/check.lean`
 # took 84.24 seconds, standalone `no-comments v0.3.1 check` took 10.27 seconds (down from 23.73
 # seconds on `v0.2.0`), and `lean --run tools/check.lean --tests` took 238.28 seconds in the clean
-# unbuilt tree and 250.56 seconds after the build (`3 * 250.56 = 751.68` seconds). The check's
-# 1200-second limit is kept, and `--tests` is raised from 660 to 780 seconds (13 minutes, rounded
-# up to a whole minute above `3 * 250.56 = 751.68` seconds).
+# unbuilt tree and 250.56 seconds after the build (`3 * 250.56 = 751.68` seconds). Following #142
+# (`IMPORTS` plus `[leanOptions]` hardening across 75 tracked `.lean` files with `no-comments v0.5.0`
+# and `regula v0.17.3`), measured on 2026-12-05 on the same Apple M5 Max through `no-mistakes admit`
+# (load average 8.06 to 11.98): built `lean --run tools/check.lean` took 82.76 seconds (`3 * 82.76 =
+# 248.28` seconds, well below 1200) and built `lean --run tools/check.lean --tests` took 309.68
+# seconds (`3 * 309.68 = 929.04` seconds, reflecting elaboration of the new `IMPORTS` check and
+# proofs in each `--tests-module` subprocess). The check's 1200-second limit is kept, and `--tests`
+# is raised from 780 to 960 seconds (16 minutes, rounded up to a whole minute above `3 * 309.68 =
+# 929.04` seconds), updating `list_timeout` to `33m` and `heavy_steps.test.timeout` to `37m`.
 test:
   instructions: |
     On lean-intent this step is verification. A change's claims are established by machine-checked proof, by derivation and by reading; lean-intent has no running product to drive.
-    1. The pipeline has already run the repository's checks in this step, in this run's own checkout of the change, as its configured test command (commands.test in .no-mistakes.yaml); do not run lean --run tools/check.lean, or that command, again. The context above this runbook states that run's result, at this pipeline's version on a line beginning "Configured test command already ran successfully as baseline" when it exited 0, or "Configured test command failed with exit code" followed by its exit status. Cite that run: its command and its exit status. If the context states no result of the configured test command, the checks did not run in this step: report the check open and say so. The configured test command exits 0 only if its listing of tests exits 0 and prints nothing and the check it runs first, through no-mistakes admit, exits 0; that check is lean --run tools/check.lean. It exits 0 only when lakefile.toml requires no other package, Lake builds every library module with no error and no warning (a sorry is a warning), every Lean file Git's index lists is a module file, every declaration of the library rests only on Lean's axioms propext, Classical.choice and Quot.sound, the library's compiled code calls no runtime function that starts a process or asks where it runs or what its environment holds, the audit of declared types' codes (LeanIntent.CodeAudit, run by tools/codes.lean) accepts every declaration of the library, NO-COMMENTS accepts every tracked Lean file against tools/comment-ratchet.json, out-of-tree Regula (pinned in tools/regula.pin) emits its standard-logical proof-verdict pass on the resolved workspace directory, no declaration of the library or of a Lean file under tools/ imports modules with environment extensions left unloaded except `LeanIntent.Imported.stored` which hands back no environment (the rule `LOADED`), and every declaration of the library handed an environment begins with `LeanIntent.asking`/`askingIn`, takes a `LeanIntent.Loaded` proof, or is in the closed `stateless` exception list (the rule `READERS`). docs/adr/0001-repository-checks-and-trusted-base.md (with ADR-0002, ADR-0003, ADR-0004 and ADR-0009) says what each rule decides; claim no more than that.
+    1. The pipeline has already run the repository's checks in this step, in this run's own checkout of the change, as its configured test command (commands.test in .no-mistakes.yaml); do not run lean --run tools/check.lean, or that command, again. The context above this runbook states that run's result, at this pipeline's version on a line beginning "Configured test command already ran successfully as baseline" when it exited 0, or "Configured test command failed with exit code" followed by its exit status. Cite that run: its command and its exit status. If the context states no result of the configured test command, the checks did not run in this step: report the check open and say so. The configured test command exits 0 only if its listing of tests exits 0 and prints nothing and the check it runs first, through no-mistakes admit, exits 0; that check is lean --run tools/check.lean. It exits 0 only when lakefile.toml requires no other package, Lake builds every library module with no error and no warning (a sorry is a warning), every Lean file Git's index lists is a module file, every tracked Lean header has no duplicate/subsumed or redundant `Init` direct imports and every built library module has no missing `.olean`/`.olean.private`, `.olean`/header mismatch, unallowlisted unused direct import, or stale `allowedUnusedImports` entry (the rule `IMPORTS`), every declaration of the library rests only on Lean's axioms propext, Classical.choice and Quot.sound, the library's compiled code calls no runtime function that starts a process or asks where it runs or what its environment holds, the audit of declared types' codes (LeanIntent.CodeAudit, run by tools/codes.lean) accepts every declaration of the library, NO-COMMENTS accepts every tracked Lean file against tools/comment-ratchet.json, out-of-tree Regula (pinned in tools/regula.pin) emits its standard-logical proof-verdict pass on the resolved workspace directory, no declaration of the library or of a Lean file under tools/ imports modules with environment extensions left unloaded except `LeanIntent.Imported.stored` which hands back no environment (the rule `LOADED`), and every declaration of the library handed an environment begins with `LeanIntent.asking`/`askingIn`, takes a `LeanIntent.Loaded` proof, or is in the closed `stateless` exception list (the rule `READERS`). docs/adr/0001-repository-checks-and-trusted-base.md (with ADR-0002, ADR-0003, ADR-0004 and ADR-0009) says what each rule decides; claim no more than that.
     2. Do not write, request or suggest a test, and do not improvise disposable break-it runs as evidence: lean-intent establishes its claims by theorems. A claim about what a theorem states is settled by reading its statement, binders and hypotheses included, never its docstring or name alone.
     3. Report each claim by how it was established: machine-checked (a Lean proof that the check above built; cite the theorem and the command's exit status), argued (by derivation or by reading; cite the file and lines), observed (executed in this run for this claim), assumed (a hypothesis the change relies on; say why it is trusted) or open (not established; say what would establish it and which issue tracks it).
   # lean-intent has no running product; proof, its check and reading settle its claims.
@@ -247,7 +254,7 @@ test:
       - "docs/**/*.md"
       - "README.md"
       - "CONTRIBUTING.md"
-    require_reason: "commands.test (`lean --run tools/check.lean` and empty `lean --run tools/check.lean --tests`) exhaustively checks `LeanIntentExamples/` (`LEAN-BUILD` with `--wfail`, `LEAN-MODULE`, `AXIOMS`, `PROCESS`, `CODES`, `NO-COMMENTS`, out-of-tree `REGULA`, `LOADED`, `READERS`, and `--tests`), and the allowlisted Markdown docs have no runtime execution surface; `LeanIntent/**` and `tools/**` stay outside `allow_paths`."
+    require_reason: "commands.test (`lean --run tools/check.lean` and empty `lean --run tools/check.lean --tests`) exhaustively checks `LeanIntentExamples/` (`LEAN-BUILD` with `--wfail`, `LEAN-MODULE`, `IMPORTS`, `AXIOMS`, `PROCESS`, `CODES`, `NO-COMMENTS`, out-of-tree `REGULA`, `LOADED`, `READERS`, and `--tests`), and the allowlisted Markdown docs have no runtime execution surface; `LeanIntent/**` and `tools/**` stay outside `allow_paths`."
   # lean-intent adds no tests, and this makes the pipeline hold every change to that. no-mistakes
   # runs the listing in a fresh checkout of a change's head and of its base, whose Git index holds
   # exactly that commit's files. Where the index lists no Lean file, the checkout holds no test,
@@ -267,12 +274,12 @@ test:
   # which runs tools/check.lean first.
   tests_as_evidence:
     policy: forbid
-    list_timeout: 27m
+    list_timeout: 33m
     list_command: |
       set -e
       lean_files=$(git ls-files -- '*.lean')
       if [ -n "$lean_files" ]; then
-        no-mistakes admit --memory 6GiB --limit "none; measured peak 2.378 GiB phys (3.245 GiB RSS)" --timeout 13m -- lean --run tools/check.lean --tests
+        no-mistakes admit --memory 6GiB --limit "none; measured peak 2.378 GiB phys (3.245 GiB RSS)" --timeout 16m -- lean --run tools/check.lean --tests
       fi
 
 # The merge gate. On 2026-10-28 the owner temporarily set `no_ci: true` so local no-mistakes
@@ -317,7 +324,7 @@ commands:
     unset LAKE_ARTIFACT_CACHE
     no-mistakes admit --memory 11GiB --limit "none; measured peak 6.414 GiB phys (8.230 GiB RSS)" --timeout 20m -- lean --run tools/check.lean
     mkdir -p .lake
-    no-mistakes admit --memory 6GiB --limit "none; measured peak 2.378 GiB phys (3.245 GiB RSS)" --timeout 13m -- lean --run tools/check.lean --tests > .lake/tests-listing
+    no-mistakes admit --memory 6GiB --limit "none; measured peak 2.378 GiB phys (3.245 GiB RSS)" --timeout 16m -- lean --run tools/check.lean --tests > .lake/tests-listing
     if [ -s .lake/tests-listing ]; then
       echo "The listing of tests is not empty; lean-intent establishes its claims by proof:"
       cat .lake/tests-listing
@@ -325,7 +332,7 @@ commands:
     fi
 
 # Deterministic linting and verification (`LAKE-CONFIG`, `LEAN-BUILD` with `--wfail`,
-# `LEAN-MODULE`, `AXIOMS`, `PROCESS`, `CODES`, pinned `NO-COMMENTS`, out-of-tree `REGULA`,
+# `LEAN-MODULE`, `IMPORTS`, `AXIOMS`, `PROCESS`, `CODES`, pinned `NO-COMMENTS`, out-of-tree `REGULA`,
 # `LOADED`, `READERS`, and empty `--tests` listing) are owned by `commands.test` above
 # (`tools/check.lean`). Setting `lint.covered_by_test: true` (honoured only from the trusted copy
 # of this file on the default branch, regardless of `allow_repo_commands`) keeps the Document step
@@ -336,15 +343,15 @@ lint:
   covered_by_test: true
 
 # Heavy-work admission for the Test step (and Push/CI stale-check re-runs of `commands.test`).
-# Acquires the 11 GiB share before starting the 34m step wall-clock timer (20m check + 13m listing +
+# Acquires the 11 GiB share before starting the 37m step wall-clock timer (20m check + 16m listing +
 # 1m shell overhead), so admission queue wait never counts against the timer and nested `admit`
-# invocations run within this share under the tighter of their own 20m/13m limits and the share's
+# invocations run within this share under the tighter of their own 20m/16m limits and the share's
 # remaining wall-clock time.
 heavy_steps:
   test:
     memory: 11GiB
     limit: none; measured peak 6.414 GiB phys (8.230 GiB RSS)
-    timeout: 34m
+    timeout: 37m
 
 # The outputs a run starts from: Lake's artifact cache (together with the SHA-256-keyed
 # `no-comments` binary staged under `.lake/cache/no-comments/<sha256>/no-comments`, which misses

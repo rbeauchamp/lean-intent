@@ -2,8 +2,6 @@ module
 
 public import LeanIntent.Degenerate
 public import LeanIntent.Cone
-public import LeanIntent.Loaded
-public import Lean.Elab.Deriving.Basic
 public import Lean.Elab.Deriving.Util
 import Lean.Meta.Eqns
 

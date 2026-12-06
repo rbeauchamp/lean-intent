@@ -90,6 +90,17 @@ end Sig
 
 @[expose] def witnesses (W : Type) [c : Covered W] : List (Witness c.sig) := c.sig.witnesses
 
+private theorem strategy_of_served {W : Type} {q : Pair W} {P : W → Prop} {w₀ : W} (h₀ : P w₀)
+    (h : ∀ x, q.pre x → ∃ w, P w ∧ q.post x w) :
+    ∃ s : q.Input → W, (∀ x, P (s x)) ∧ ∀ x, q.pre x → q.post x (s x) := by
+  have hc : ∀ x, ∃ w, P w ∧ (q.pre x → q.post x w) := fun x => by
+    by_cases hx : q.pre x
+    · obtain ⟨w, hw, hp⟩ := h x hx
+      exact ⟨w, hw, fun _ => hp⟩
+    · exact ⟨w₀, h₀, fun h' => absurd h' hx⟩
+  obtain ⟨s, hs⟩ := Classical.axiomOfChoice hc
+  exact ⟨s, fun x => (hs x).1, fun x => (hs x).2⟩
+
 section Meets
 
 variable {W : Type} [c : Covered W]
@@ -138,18 +149,6 @@ theorem Witness.blindTo_of_constant {w : W} (h : Witness.Constant w) (i : Nat) :
   unfold Witness.BlindTo
   rw [Degenerate.iso_constantSubject]
   exact Sig.Fn.const_ignores v _ i
-
-omit c in
-private theorem strategy_of_served {q : Pair W} {P : W → Prop} {w₀ : W} (h₀ : P w₀)
-    (h : ∀ x, q.pre x → ∃ w, P w ∧ q.post x w) :
-    ∃ s : q.Input → W, (∀ x, P (s x)) ∧ ∀ x, q.pre x → q.post x (s x) := by
-  have hc : ∀ x, ∃ w, P w ∧ (q.pre x → q.post x w) := fun x => by
-    by_cases hx : q.pre x
-    · obtain ⟨w, hw, hp⟩ := h x hx
-      exact ⟨w, hw, fun _ => hp⟩
-    · exact ⟨w₀, h₀, fun h' => absurd h' hx⟩
-  obtain ⟨s, hs⟩ := Classical.axiomOfChoice hc
-  exact ⟨s, fun x => (hs x).1, fun x => (hs x).2⟩
 
 theorem Witness.vacuous_meets_iff (q : Pair W) :
     (Witness.vacuous : Witness c.sig).Meets q ↔ ∀ s : q.Input → W, ∀ x, q.pre x → q.post x (s x) :=

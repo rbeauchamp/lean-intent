@@ -1,10 +1,8 @@
 module
 
-public import Lean
 public import LeanIntent.Required
 public import LeanIntent.Required.ModuleName
 public import LeanIntent.Implementation.Read
-public import LeanIntent.Loaded
 
 public section
 

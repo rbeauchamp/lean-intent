@@ -1,7 +1,6 @@
 module
 
 public import LeanIntent.Confirmation
-public import LeanIntent.Progress
 public import LeanIntent.Refinement
 
 public section
@@ -277,7 +276,7 @@ theorem deliverableFindings_eq_nil_iff {d : Lean.Name} :
   unfold deliverableFindings
   generalize implementing vs d = is
   generalize awaitingFor as d = ws
-  rcases is with _ | ⟨_, _ | ⟨_, is⟩⟩ <;> rcases ws with _ | ⟨_, _ | ⟨_, ws⟩⟩ <;> simp <;> omega
+  rcases is with _ | ⟨_, _ | ⟨_, is⟩⟩ <;> rcases ws with _ | ⟨_, _ | ⟨_, ws⟩⟩ <;> simp; omega
 
 theorem entryFindings_eq_nil_iff {v : Entry} :
     entryFindings ds v = [] ↔ (∃ d ∈ ds, v.deliverable = some d) ∧ v.subject.isSome = true := by

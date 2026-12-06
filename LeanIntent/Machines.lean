@@ -481,6 +481,17 @@ inductive MachineWitness (σ : Sig) where
 @[expose] def machineWitnesses (W : Type 1) [CoveredMachine W] : List (MachineWitness (sig W)) :=
   (witnesses (Behaviour W)).map .behaviour ++ [.constantAction, .fixedInAdvance]
 
+private theorem strategy_of_served' {W : Type 1} {q : Pair W} {P : W → Prop} {w₀ : W} (h₀ : P w₀)
+    (h : ∀ x, q.pre x → ∃ w, P w ∧ q.post x w) :
+    ∃ s : q.Input → W, (∀ x, P (s x)) ∧ ∀ x, q.pre x → q.post x (s x) := by
+  have hc : ∀ x, ∃ w, P w ∧ (q.pre x → q.post x w) := fun x => by
+    by_cases hx : q.pre x
+    · obtain ⟨w, hw, hp⟩ := h x hx
+      exact ⟨w, hw, fun _ => hp⟩
+    · exact ⟨w₀, h₀, fun h' => absurd h' hx⟩
+  obtain ⟨s, hs⟩ := Classical.axiomOfChoice hc
+  exact ⟨s, fun x => (hs x).1, fun x => (hs x).2⟩
+
 section MachineWitnesses
 
 variable {W : Type 1} [m : CoveredMachine W]
@@ -543,18 +554,6 @@ theorem MachineWitness.admits_emptyAction (t : MachineWitness (sig W))
   | .behaviour (.timed k) => exact Witness.timedBy_of_constant constant_emptyAction k
   | .constantAction => exact constantAction_of_constant constant_emptyAction
   | .fixedInAdvance => exact (constantAction_of_constant constant_emptyAction).fixedInAdvance
-
-omit m in
-private theorem strategy_of_served' {q : Pair W} {P : W → Prop} {w₀ : W} (h₀ : P w₀)
-    (h : ∀ x, q.pre x → ∃ w, P w ∧ q.post x w) :
-    ∃ s : q.Input → W, (∀ x, P (s x)) ∧ ∀ x, q.pre x → q.post x (s x) := by
-  have hc : ∀ x, ∃ w, P w ∧ (q.pre x → q.post x w) := fun x => by
-    by_cases hx : q.pre x
-    · obtain ⟨w, hw, hp⟩ := h x hx
-      exact ⟨w, hw, fun _ => hp⟩
-    · exact ⟨w₀, h₀, fun h' => absurd h' hx⟩
-  obtain ⟨s, hs⟩ := Classical.axiomOfChoice hc
-  exact ⟨s, fun x => (hs x).1, fun x => (hs x).2⟩
 
 theorem MachineWitness.vacuous_meets_iff (q : Pair W) :
     (MachineWitness.behaviour .vacuous : MachineWitness (sig W)).Meets q ↔
