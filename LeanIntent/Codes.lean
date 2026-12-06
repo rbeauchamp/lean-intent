@@ -471,8 +471,8 @@ theorem muTy_infinite {b g r : Ty} {o i : Nat} (hg : r.growsAt o i = true) :
   classical
   simp only [growsAt, Bool.and_eq_true, beq_iff_eq] at hg
   obtain ⟨hpi, hfix⟩ := hg
-  generalize hp : iter (r.growsStep (r.inhabited o)) (r.items + 1) (r.inhabited o) = p at hpi hfix
-  have hstep : ∀ j, p.getD j false = true → ∃ c, ∃ hc : c < r.muN j, ∃ f, ∃ hf : f < r.muA j c,
+  generalize iter (r.growsStep (r.inhabited o)) (r.items + 1) (r.inhabited o) = p at hpi hfix
+  have hstep : ∀ j, p.getD j false = true → ∃ c, ∃ _ : c < r.muN j, ∃ f, ∃ _ : f < r.muA j c,
       p.getD (r.muS j c f) false = true ∧
         ∀ f' : Fin (r.muA j c), Nonempty (muTy b g r o r.muN (r.muS j c f')) := by
     intro j hj
@@ -484,7 +484,7 @@ theorem muTy_infinite {b g r : Ty} {o i : Nat} (hg : r.growsAt o i = true) :
   let C : Nat → Nat := fun j => if hj : p.getD j false = true then (hstep j hj).choose else 0
   let F : Nat → Nat := fun j =>
     if hj : p.getD j false = true then (hstep j hj).choose_spec.choose_spec.choose else 0
-  have hC : ∀ j (hj : p.getD j false = true), C j < r.muN j ∧ F j < r.muA j (C j) ∧
+  have hC : ∀ j, p.getD j false = true → C j < r.muN j ∧ F j < r.muA j (C j) ∧
       p.getD (r.muS j (C j) (F j)) false = true ∧
         ∀ f' : Fin (r.muA j (C j)), Nonempty (muTy b g r o r.muN (r.muS j (C j) f')) := by
     intro j hj
@@ -652,7 +652,7 @@ theorem IsMuEmpty.unique {b g r : Ty} {j : Nat} {be : b.den []} {de : (l c : Nat
 theorem empty_muAt {b g r : Ty} {j i : Nat} (h : r.growsAt j i = true) :
     IsMuEmpty b.empty (fun l c => g.denEmpty [l, c, 0]) i
       (cast (denote_muAt h) (muAt b g r j i).empty) := by
-  have key : ∀ (x : Bool) (hx : r.growsAt j i = x) (hxt : x = true),
+  have key : ∀ (x : Bool) (hx : r.growsAt j i = x), x = true →
       HEq (muAtEmptyOf b.empty (fun l c => g.pathEmpty l [c, 0]) x hx)
         (muEmptyAt (r := r) b.empty (fun l c => g.denEmpty [l, c, 0]) (r.items + 1) i
           (marks_of_growsAt h)) := by

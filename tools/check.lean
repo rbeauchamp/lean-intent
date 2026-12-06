@@ -68,15 +68,36 @@ def loadConfig : IO Lake.Package := do
     | throw <| IO.userError "Lake could not load lakefile.toml"
   return pkg
 
+def allowedLeanOptions : List Name :=
+  [`warningAsError, `autoImplicit, `relaxedAutoImplicit,
+   `linter.redundantVisibility, `linter.extra.unreachableTactic,
+   `linter.extra.unnecessarySeqFocus, `linter.extra.dupNamespace,
+   `linter.omit, `linter.unusedVariables.analyzeTactics]
+
 def extraKeys (path : String) (allowed : List Name) (t : Lake.Toml.Table) : Array String :=
   t.items.filterMap fun (k, _) => if allowed.contains k then none else some s!"{path}{k}"
+
+partial def leanOptionExtraKeys (pref : Name) (t : Lake.Toml.Table) : Array String := Id.run do
+  let mut extra : Array String := #[]
+  for (k, v) in t.items do
+    let full := pref ++ k
+    match v with
+    | .table _ sub =>
+      if sub.items.isEmpty then
+        extra := extra.push s!"leanOptions.{full}, which is an empty table"
+      else
+        extra := extra ++ leanOptionExtraKeys full sub
+    | _ =>
+      unless allowedLeanOptions.contains full do
+        extra := extra.push s!"leanOptions.{full}"
+  return extra
 
 def configExtraKeys (t : Lake.Toml.Table) : Array String := Id.run do
   let mut extra := extraKeys "" [`name, `defaultTargets, `leanOptions, `lean_lib] t
   for (k, v) in t.items do
     if k == `leanOptions then
       match v with
-      | .table _ o => extra := extra ++ extraKeys "leanOptions." [`autoImplicit, `relaxedAutoImplicit] o
+      | .table _ o => extra := extra ++ leanOptionExtraKeys .anonymous o
       | _ => extra := extra.push "leanOptions, which is not a table"
     else if k == `lean_lib then
       match v with
@@ -138,13 +159,17 @@ def checkModules (pkg : Lake.Package) (files : Array String) (mods : Array Name)
       errs := errs.push (reject s!"a library target selects the module {m}, whose file Git's index does not list, so these rules do not build or audit it")
   return errs
 
-def checkModuleFiles (files : Array String) : IO (Array Rejection) := do
-  let mut errs : Array Rejection := #[]
-  for f in files do
+def readHeaders (files : Array String) : IO (Array Elab.HeaderSyntax) :=
+  files.mapM fun (f : String) => do
     let input ← IO.FS.readFile f
     let (header, _, messages) ← Parser.parseHeader (Parser.mkInputContext input f)
     if messages.hasErrors then
       throw <| IO.userError s!"{f}: Lean's parser could not read its header"
+    return header
+
+def checkModuleFiles (files : Array String) (headers : Array Elab.HeaderSyntax) : Array Rejection := Id.run do
+  let mut errs : Array Rejection := #[]
+  for (f, header) in files.zip headers do
     unless Elab.HeaderSyntax.isModule header do
       errs := errs.push { rule := "LEAN-MODULE", message :=
         s!"{f} is not a `module` file: its header does not begin with `module`" }
@@ -1534,11 +1559,12 @@ theorem importChoices_eq_ok {env : Environment} {choices : List (Name × Option 
   simp only [importFunctions, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl
   · refine ⟨ci1, i1, h1, loadExtsPosition_eq_some hp1, ?_⟩
-    simp only [List.lookup]
-    repeat (split <;> first | rfl | (rename_i hne; simp [beq_iff_eq] at hne) | (rename_i hne; simp at hne))
+    have h1w : (``importModules == ``withImportModules) = false := beq_false_of_ne (by simp)
+    have h12 : (``importModules == ``finalizeImport) = false := beq_false_of_ne (by simp)
+    simp [List.lookup, h1w, h12]
   · refine ⟨ci2, i2, h2, loadExtsPosition_eq_some hp2, ?_⟩
-    simp only [List.lookup]
-    repeat (split <;> first | rfl | (rename_i hne; simp [beq_iff_eq] at hne) | (rename_i hne; simp at hne))
+    have h2w : (``finalizeImport == ``withImportModules) = false := beq_false_of_ne (by simp)
+    simp [List.lookup, h2w]
 
 def importConstFault (choices : List (Name × Option Nat)) (c : Name) (args : List Expr) :
     Bool × Option String :=
@@ -1953,6 +1979,615 @@ def checkToolLoads (libDir : System.FilePath) : IO (Array Rejection) := do
   finally
     IO.FS.removeDirAll out
 
+def allowedUnusedImports : List (Name × Import) :=
+  [(`LeanIntent.Print,
+    { module := `LeanIntent.Print.Canon, isExported := true, isMeta := false, importAll := false })]
+
+def importSubsumes (a b : Import) : Bool :=
+  a.module == b.module && a.isMeta == b.isMeta &&
+    (!b.isExported || a.isExported) && (!b.importAll || a.importAll) &&
+    ((a.isExported && !b.isExported) || (a.importAll && !b.importAll))
+
+theorem importSubsumes_irrefl (a : Import) : importSubsumes a a = false := by
+  cases a with
+  | mk _ aa ea _ => cases aa <;> cases ea <;> simp [importSubsumes]
+
+theorem importSubsumes_asymm {a b : Import} (h : importSubsumes a b = true) :
+    importSubsumes b a = false := by
+  cases a with
+  | mk ma aa ea ima =>
+    cases b with
+    | mk mb ab eb imb =>
+      cases aa <;> cases ab <;> cases ea <;> cases eb <;> simp [importSubsumes] at h ⊢
+
+def duplicateImportFaults (hasPrelude : Bool) (imps : Array Import) : Array String := Id.run do
+  let mut faults : Array String := #[]
+  for h1 : i in [:imps.size] do
+    let b := imps[i]
+    if !hasPrelude && b.module == `Init && !b.importAll then
+      faults := faults.push
+        s!"redundant direct import `{b}` (already implicitly imported without `prelude`)"
+    let mut dup := false
+    for h2 : j in [:i] do
+      if imps[j]'(Nat.lt_trans h2.2.1 h1.2.1) == b then
+        dup := true
+        break
+    if dup then
+      faults := faults.push s!"duplicate direct import `{b}`"
+    else
+      for h2 : j in [:imps.size] do
+        if j != i && importSubsumes imps[j] b then
+          faults := faults.push s!"direct import `{b}` is subsumed by `{imps[j]}`"
+          break
+  return faults
+
+def checkDuplicateImports (files : Array String) (headers : Array Elab.HeaderSyntax) :
+    Array Rejection := Id.run do
+  let mut errs : Array Rejection := #[]
+  for (f, header) in files.zip headers do
+    let withInit := Elab.HeaderSyntax.imports header (includeInit := true)
+    let explicit := Elab.HeaderSyntax.imports header (includeInit := false)
+    let hasPrelude := withInit.size == explicit.size
+    for fault in duplicateImportFaults hasPrelude explicit do
+      errs := errs.push { rule := "IMPORTS", message := s!"{f}: {fault}" }
+  return errs
+
+structure Bitset where
+  toNat : Nat
+  deriving Inhabited, DecidableEq
+
+namespace Bitset
+
+def empty : Bitset := ⟨0⟩
+def singleton (i : Nat) : Bitset := ⟨1 <<< i⟩
+def union (a b : Bitset) : Bitset := ⟨a.toNat ||| b.toNat⟩
+def inter (a b : Bitset) : Bitset := ⟨a.toNat &&& b.toNat⟩
+def sub (a b : Bitset) : Bitset := ⟨a.toNat ^^^ (a.toNat &&& b.toNat)⟩
+def has (s : Bitset) (i : Nat) : Bool := s.toNat.testBit i
+def isEmpty (s : Bitset) : Bool := s.toNat == 0
+
+theorem has_union (a b : Bitset) (i : Nat) : (a.union b).has i = (a.has i || b.has i) := by
+  simp [has, union, Nat.testBit_or]
+
+theorem has_inter (a b : Bitset) (i : Nat) : (a.inter b).has i = (a.has i && b.has i) := by
+  simp [has, inter, Nat.testBit_and]
+
+theorem has_sub (a b : Bitset) (i : Nat) : (a.sub b).has i = (a.has i && !b.has i) := by
+  simp only [has, sub, Nat.testBit_xor, Nat.testBit_and]
+  cases a.toNat.testBit i <;> cases b.toNat.testBit i <;> rfl
+
+theorem isEmpty_iff (s : Bitset) : s.isEmpty = true ↔ ∀ i, s.has i = false := by
+  simp only [isEmpty, beq_iff_eq, has]
+  constructor
+  · intro h i; simp [h]
+  · intro h
+    apply Nat.eq_of_testBit_eq
+    intro i
+    simp [h i]
+
+theorem sub_isEmpty_iff (a b : Bitset) :
+    (a.sub b).isEmpty = true ↔ ∀ i, a.has i = true → b.has i = true := by
+  rw [isEmpty_iff]
+  constructor
+  · intro h i ha
+    have hi := h i
+    rw [has_sub, ha] at hi
+    cases hb : b.has i
+    · simp [hb] at hi
+    · rfl
+  · intro h i
+    rw [has_sub]
+    cases ha : a.has i
+    · rfl
+    · simp [h i ha]
+
+end Bitset
+
+structure NeedsKind where
+  isExported : Bool
+  isMeta : Bool
+  deriving Inhabited, BEq
+
+namespace NeedsKind
+
+def priv : NeedsKind := ⟨false, false⟩
+def pub : NeedsKind := ⟨true, false⟩
+def metaPriv : NeedsKind := ⟨false, true⟩
+def metaPub : NeedsKind := ⟨true, true⟩
+def all : List NeedsKind := [pub, priv, metaPub, metaPriv]
+
+end NeedsKind
+
+structure Needs where
+  pub : Bitset := .empty
+  priv : Bitset := .empty
+  metaPub : Bitset := .empty
+  metaPriv : Bitset := .empty
+  deriving Inhabited
+
+namespace Needs
+
+def empty : Needs := {}
+
+def get (n : Needs) : NeedsKind → Bitset
+  | ⟨true, false⟩ => n.pub
+  | ⟨false, false⟩ => n.priv
+  | ⟨true, true⟩ => n.metaPub
+  | ⟨false, true⟩ => n.metaPriv
+
+def set (n : Needs) (k : NeedsKind) (s : Bitset) : Needs :=
+  match k with
+  | ⟨true, false⟩ => { n with pub := s }
+  | ⟨false, false⟩ => { n with priv := s }
+  | ⟨true, true⟩ => { n with metaPub := s }
+  | ⟨false, true⟩ => { n with metaPriv := s }
+
+def has (n : Needs) (k : NeedsKind) (i : Nat) : Bool := (n.get k).has i
+
+def unionAt (n : Needs) (k : NeedsKind) (s : Bitset) : Needs :=
+  n.set k ((n.get k).union s)
+
+def unionAll (a b : Needs) : Needs :=
+  ⟨a.pub.union b.pub, a.priv.union b.priv, a.metaPub.union b.metaPub, a.metaPriv.union b.metaPriv⟩
+
+def availFor (avail : Needs) : NeedsKind → Bitset
+  | ⟨true, false⟩ => avail.pub
+  | ⟨false, false⟩ => avail.priv.union avail.pub
+  | ⟨true, true⟩ => avail.metaPub
+  | ⟨false, true⟩ => avail.metaPriv.union avail.metaPub
+
+def uncovered (needs avail : Needs) : Needs :=
+  ⟨needs.pub.sub (avail.availFor .pub),
+   needs.priv.sub (avail.availFor .priv),
+   needs.metaPub.sub (avail.availFor .metaPub),
+   needs.metaPriv.sub (avail.availFor .metaPriv)⟩
+
+def isEmpty (n : Needs) : Bool :=
+  n.pub.isEmpty && n.priv.isEmpty && n.metaPub.isEmpty && n.metaPriv.isEmpty
+
+def coveredBy (needs avail : Needs) : Bool :=
+  (needs.uncovered avail).isEmpty
+
+def coversSome (needs avail : Needs) : Bool :=
+  !(needs.pub.inter (avail.availFor .pub)).isEmpty ||
+  !(needs.priv.inter (avail.availFor .priv)).isEmpty ||
+  !(needs.metaPub.inter (avail.availFor .metaPub)).isEmpty ||
+  !(needs.metaPriv.inter (avail.availFor .metaPriv)).isEmpty
+
+theorem availFor_unionAll (a b : Needs) (k : NeedsKind) (i : Nat) :
+    ((a.unionAll b).availFor k).has i = ((a.availFor k).has i || (b.availFor k).has i) := by
+  cases k with
+  | mk e m =>
+    cases e <;> cases m <;>
+      simp [unionAll, availFor, Bitset.has_union, Bool.or_assoc, Bool.or_left_comm]
+
+theorem has_uncovered (needs avail : Needs) (k : NeedsKind) (i : Nat) :
+    (needs.uncovered avail).has k i = (needs.has k i && !(avail.availFor k).has i) := by
+  cases k with
+  | mk e m =>
+    cases e <;> cases m <;>
+      simp [has, get, uncovered, NeedsKind.pub, NeedsKind.priv, NeedsKind.metaPub,
+        NeedsKind.metaPriv, Bitset.has_sub]
+
+theorem coveredBy_iff (needs avail : Needs) :
+    needs.coveredBy avail = true ↔
+      ∀ k i, needs.has k i = true → (avail.availFor k).has i = true := by
+  simp only [coveredBy, isEmpty, uncovered, Bool.and_eq_true, Bitset.sub_isEmpty_iff]
+  constructor
+  · rintro ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ ⟨e, m⟩ i h
+    cases e <;> cases m
+    · exact h2 i h
+    · exact h4 i h
+    · exact h1 i h
+    · exact h3 i h
+  · intro h
+    exact ⟨⟨⟨fun i hi => h .pub i hi, fun i hi => h .priv i hi⟩,
+      fun i hi => h .metaPub i hi⟩, fun i hi => h .metaPriv i hi⟩
+
+theorem coversSome_false_iff (rem cov : Needs) :
+    rem.coversSome cov = false ↔
+      ∀ k i, rem.has k i = true → (cov.availFor k).has i = false := by
+  simp only [coversSome, Bool.or_eq_false_iff, Bool.not_eq_false', Bitset.isEmpty_iff,
+    Bitset.has_inter, Bool.and_eq_false_iff]
+  constructor
+  · rintro ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩ ⟨e, m⟩ i hr
+    cases e <;> cases m
+    · rcases h2 i with h | h
+      · exact absurd hr (by simp [has, get, h])
+      · exact h
+    · rcases h4 i with h | h
+      · exact absurd hr (by simp [has, get, h])
+      · exact h
+    · rcases h1 i with h | h
+      · exact absurd hr (by simp [has, get, h])
+      · exact h
+    · rcases h3 i with h | h
+      · exact absurd hr (by simp [has, get, h])
+      · exact h
+  · intro h
+    refine ⟨⟨⟨fun i => ?_, fun i => ?_⟩, fun i => ?_⟩, fun i => ?_⟩
+    · cases hr : rem.pub.has i with
+      | false => exact .inl rfl
+      | true => exact .inr (h .pub i hr)
+    · cases hr : rem.priv.has i with
+      | false => exact .inl rfl
+      | true => exact .inr (h .priv i hr)
+    · cases hr : rem.metaPub.has i with
+      | false => exact .inl rfl
+      | true => exact .inr (h .metaPub i hr)
+    · cases hr : rem.metaPriv.has i with
+      | false => exact .inl rfl
+      | true => exact .inr (h .metaPriv i hr)
+
+end Needs
+
+def selectKeptGo (needs : Needs) : Needs → List (Bool × Needs) → List Bool × Needs
+  | keptCov, [] => ([], keptCov)
+  | keptCov, (preKeep, cov) :: rest =>
+    let keep := preKeep || (needs.uncovered keptCov).coversSome cov
+    let nextCov := if keep then keptCov.unionAll cov else keptCov
+    let (ks, finalCov) := selectKeptGo needs nextCov rest
+    (keep :: ks, finalCov)
+
+def keptUnion (init : Needs) : List Bool → List (Bool × Needs) → Needs
+  | true :: ks, (_, cov) :: xs => keptUnion (init.unionAll cov) ks xs
+  | false :: ks, _ :: xs => keptUnion init ks xs
+  | _, _ => init
+
+def baseUnion (init : Needs) : List (Bool × Needs) → Needs
+  | [] => init
+  | (true, cov) :: xs => baseUnion (init.unionAll cov) xs
+  | (false, _) :: xs => baseUnion init xs
+
+def selectKept (needs initAvail : Needs) (entries : List (Bool × Needs)) : List Bool :=
+  (selectKeptGo needs (baseUnion initAvail entries) entries).1
+
+theorem availFor_foldl_unionAll (xs : List (Bool × Needs)) (acc : Needs) (k : NeedsKind) (i : Nat) :
+    ((xs.foldl (fun a (_, c) => a.unionAll c) acc).availFor k).has i = true ↔
+      (acc.availFor k).has i = true ∨ ∃ e ∈ xs, (e.2.availFor k).has i = true := by
+  induction xs generalizing acc with
+  | nil => simp
+  | cons e xs ih =>
+    simp only [List.foldl_cons, ih, Needs.availFor_unionAll, Bool.or_eq_true, List.mem_cons]
+    constructor
+    · rintro ((h | h) | ⟨y, hy, h⟩)
+      · exact .inl h
+      · exact .inr ⟨e, .inl rfl, h⟩
+      · exact .inr ⟨y, .inr hy, h⟩
+    · rintro (h | ⟨y, rfl | hy, h⟩)
+      · exact .inl (.inl h)
+      · exact .inl (.inr h)
+      · exact .inr ⟨y, hy, h⟩
+
+theorem availFor_baseUnion (xs : List (Bool × Needs)) (acc : Needs) (k : NeedsKind) (i : Nat) :
+    ((baseUnion acc xs).availFor k).has i = true ↔
+      (acc.availFor k).has i = true ∨ ∃ c, (true, c) ∈ xs ∧ (c.availFor k).has i = true := by
+  induction xs generalizing acc with
+  | nil => simp [baseUnion]
+  | cons e xs ih =>
+    rcases e with ⟨pk, c⟩
+    cases pk with
+    | false =>
+      simp only [baseUnion, ih, List.mem_cons, Prod.mk.injEq, Bool.true_eq_false, false_and,
+        false_or]
+    | true =>
+      simp only [baseUnion, ih, Needs.availFor_unionAll, Bool.or_eq_true, List.mem_cons,
+        Prod.mk.injEq, true_and]
+      constructor
+      · rintro ((h | h) | ⟨c', hc', h⟩)
+        · exact .inl h
+        · exact .inr ⟨c, .inl rfl, h⟩
+        · exact .inr ⟨c', .inr hc', h⟩
+      · rintro (h | ⟨c', rfl | hc', h⟩)
+        · exact .inl (.inl h)
+        · exact .inl (.inr h)
+        · exact .inr ⟨c', hc', h⟩
+
+theorem selectKeptGo_covers (needs : Needs) (xs : List (Bool × Needs)) (acc : Needs)
+    (k : NeedsKind) (i : Nat) (hn : needs.has k i = true)
+    (hall : ((xs.foldl (fun a (_, c) => a.unionAll c) acc).availFor k).has i = true) :
+    (((selectKeptGo needs acc xs).2).availFor k).has i = true := by
+  induction xs generalizing acc with
+  | nil => exact hall
+  | cons e xs ih =>
+    rcases e with ⟨pk, c⟩
+    simp only [List.foldl_cons] at hall
+    simp only [selectKeptGo]
+    cases hk : (pk || (needs.uncovered acc).coversSome c) with
+    | true =>
+      simp only [↓reduceIte]
+      exact ih (acc.unionAll c) hall
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      have hcs : (needs.uncovered acc).coversSome c = false := by
+        simp only [Bool.or_eq_false_iff] at hk
+        exact hk.2
+      have hcov : ((xs.foldl (fun a (_, c') => a.unionAll c') acc).availFor k).has i = true := by
+        rw [availFor_foldl_unionAll] at hall ⊢
+        rcases hall with h | h
+        · rw [Needs.availFor_unionAll, Bool.or_eq_true] at h
+          rcases h with ha | hc
+          · exact .inl ha
+          · cases ha : (acc.availFor k).has i with
+            | true => exact .inl rfl
+            | false =>
+              have hrem : (needs.uncovered acc).has k i = true := by
+                rw [Needs.has_uncovered, hn, ha]; rfl
+              exact absurd hc (by simp [(Needs.coversSome_false_iff _ _).mp hcs k i hrem])
+        · exact .inr h
+      exact ih acc hcov
+
+theorem selectKeptGo_snd_eq_keptUnion (needs : Needs) (xs : List (Bool × Needs)) (acc : Needs) :
+    (selectKeptGo needs acc xs).2 = keptUnion acc (selectKeptGo needs acc xs).1 xs := by
+  induction xs generalizing acc with
+  | nil => rfl
+  | cons e xs ih =>
+    rcases e with ⟨pk, c⟩
+    simp only [selectKeptGo]
+    cases hk : (pk || (needs.uncovered acc).coversSome c) with
+    | true =>
+      simp only [↓reduceIte, keptUnion]
+      exact ih (acc.unionAll c)
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, keptUnion]
+      exact ih acc
+
+theorem selectKeptGo_preKeep_in_keptUnion (needs : Needs) (xs : List (Bool × Needs))
+    (acc1 acc2 : Needs) (k : NeedsKind) (i : Nat)
+    (h12 : ∀ j, (acc1.availFor k).has j = true →
+      (acc2.availFor k).has j = true ∨ ∃ c, (true, c) ∈ xs ∧ (c.availFor k).has j = true) :
+    ((keptUnion acc1 (selectKeptGo needs acc1 xs).1 xs).availFor k).has i = true →
+      ((keptUnion acc2 (selectKeptGo needs acc1 xs).1 xs).availFor k).has i = true := by
+  induction xs generalizing acc1 acc2 with
+  | nil =>
+    intro h
+    simp only [selectKeptGo, keptUnion] at h ⊢
+    rcases h12 i h with ha | ⟨_, hm, _⟩
+    · exact ha
+    · cases hm
+  | cons e xs ih =>
+    rcases e with ⟨pk, c⟩
+    simp only [selectKeptGo]
+    cases hk : (pk || (needs.uncovered acc1).coversSome c) with
+    | true =>
+      simp only [↓reduceIte, keptUnion]
+      apply ih (acc1.unionAll c) (acc2.unionAll c)
+      intro j hj
+      rw [Needs.availFor_unionAll, Bool.or_eq_true] at hj
+      rcases hj with h1 | hc
+      · rcases h12 j h1 with h2 | ⟨c', hm, hc'⟩
+        · exact .inl (by rw [Needs.availFor_unionAll, h2]; rfl)
+        · rcases List.mem_cons.mp hm with heq | hmem
+          · cases heq
+            exact .inl (by rw [Needs.availFor_unionAll, hc']; simp)
+          · exact .inr ⟨c', hmem, hc'⟩
+      · exact .inl (by rw [Needs.availFor_unionAll, hc]; simp)
+    | false =>
+      have hpk : pk = false := by
+        simp only [Bool.or_eq_false_iff] at hk
+        exact hk.1
+      subst hpk
+      simp only [Bool.false_eq_true, ↓reduceIte, keptUnion]
+      apply ih acc1 acc2
+      intro j hj
+      rcases h12 j hj with h2 | ⟨c', hm, hc'⟩
+      · exact .inl h2
+      · rcases List.mem_cons.mp hm with heq | hmem
+        · cases heq
+        · exact .inr ⟨c', hmem, hc'⟩
+
+theorem selectKept_covers (needs initAvail : Needs) (entries : List (Bool × Needs))
+    (hall : needs.coveredBy (entries.foldl (fun a (_, c) => a.unionAll c) initAvail) = true) :
+    needs.coveredBy (keptUnion initAvail (selectKept needs initAvail entries) entries) = true := by
+  rw [Needs.coveredBy_iff] at hall ⊢
+  intro k i hn
+  have hbase : ((entries.foldl (fun a (_, c) => a.unionAll c) (baseUnion initAvail entries)).availFor k).has i = true := by
+    rw [availFor_foldl_unionAll]
+    have h0 := hall k i hn
+    rw [availFor_foldl_unionAll] at h0
+    rcases h0 with hi | hx
+    · exact .inl ((availFor_baseUnion entries initAvail k i).mpr (.inl hi))
+    · exact .inr hx
+  have hcov := selectKeptGo_covers needs entries (baseUnion initAvail entries) k i hn hbase
+  rw [selectKeptGo_snd_eq_keptUnion] at hcov
+  exact selectKeptGo_preKeep_in_keptUnion needs entries (baseUnion initAvail entries) initAvail k i
+    (fun j hj => (availFor_baseUnion entries initAvail k j).mp hj) hcov
+
+def addTransitiveImps (transImps : Needs) (imp : Import) (j : Nat) (impTransImps : Needs) : Needs := Id.run do
+  let mut transImps := transImps
+  if imp.isExported && !imp.isMeta then
+    transImps := transImps.unionAt .pub (.singleton j) |>.unionAt .pub (impTransImps.get .pub)
+  if !imp.isExported && !imp.isMeta then
+    transImps := transImps.unionAt .priv (.singleton j) |>.unionAt .priv (impTransImps.get .pub)
+    if imp.importAll then
+      transImps := transImps.unionAt .priv ((impTransImps.get .pub).union (impTransImps.get .priv))
+  if imp.isExported then
+    transImps := transImps.unionAt .metaPub (impTransImps.get .metaPub)
+    if imp.isMeta then
+      transImps := transImps.unionAt .metaPub (.singleton j)
+        |>.unionAt .metaPub ((impTransImps.get .pub).union (impTransImps.get .metaPub))
+  if !imp.isExported then
+    if imp.isMeta then
+      transImps := transImps.unionAt .metaPriv (.singleton j)
+        |>.unionAt .metaPriv ((impTransImps.get .pub).union (impTransImps.get .metaPub))
+    if imp.importAll then
+      transImps := transImps.unionAt .metaPriv ((impTransImps.get .metaPub).union (impTransImps.get .metaPriv))
+    else
+      transImps := transImps.unionAt .metaPriv (impTransImps.get .metaPub)
+  return transImps
+
+def isDeclMeta' (env : Environment) (declName : Name) : Bool :=
+  let inferFor :=
+    if declName.isStr && (declName.getString!.startsWith "match_" || declName.getString! == "_unsafe_rec") then
+      declName.getPrefix
+    else declName
+  isMarkedMeta env inferFor || isDeclMeta env inferFor
+
+def checkOleanFiles (libDir : System.FilePath) (files : Array String) (mods : Array Name) :
+    IO (Array Rejection) := do
+  let mut errs : Array Rejection := #[]
+  for (f, m) in files.zip mods do
+    for ext in ["olean", "olean.private"] do
+      let p := modToFilePath libDir m ext
+      let ok ← try
+        let info ← p.symlinkMetadata
+        pure (info.type == .file)
+      catch _ => pure false
+      unless ok do
+        errs := errs.push { rule := "IMPORTS", message :=
+          s!"{f}: missing built object file {p} for module {m}" }
+  return errs
+
+def checkImports (env : Environment) (files : Array String) (mods : Array Name)
+    (allFiles : Array String) (allHeaders : Array Elab.HeaderSyntax) : Array Rejection := Id.run do
+  let reject (message : String) : Rejection := { rule := "IMPORTS", message }
+  let mut errs : Array Rejection := #[]
+  unless env.header.isModule do
+    return #[reject "imported environment is not in module mode, so public/private import usage cannot be read"]
+  if files.isEmpty || files.size != mods.size then
+    return #[reject "library file and module lists are empty or misaligned"]
+  if allowedUnusedImports.eraseDups.length != allowedUnusedImports.length then
+    errs := errs.push (reject "allowedUnusedImports contains duplicate entries")
+  let mut headerMap : Std.HashMap String Elab.HeaderSyntax := {}
+  for (f, h) in allFiles.zip allHeaders do
+    headerMap := headerMap.insert f h
+  let nMods := env.header.moduleData.size
+  let mut transDeps : Array Needs := #[]
+  let mut revPreserve : Bitset := .empty
+  for h : i in [:nMods] do
+    let md := env.header.moduleData[i]
+    if isExtraRevModUse env i then
+      revPreserve := revPreserve.union (.singleton i)
+    let mut ti : Needs := .empty
+    for imp in md.imports do
+      match env.getModuleIdx? imp.module with
+      | some j =>
+        let jn := j.toNat
+        if hj : jn < transDeps.size then
+          ti := addTransitiveImps ti imp jn transDeps[jn]
+        else
+          errs := errs.push (reject s!"module {env.header.moduleNames[i]!} imports {imp.module} out of topological order")
+      | none =>
+        errs := errs.push (reject s!"module {env.header.moduleNames[i]!} imports {imp.module}, which is missing from the loaded environment")
+    transDeps := transDeps.push ti
+  unless errs.isEmpty do
+    return errs
+  let indirect := indirectModUseExt.getState env
+  let mut reserved : Std.HashSet Name := {}
+  for (c, _) in env.constants do
+    if isReservedName env c then
+      reserved := reserved.insert c
+  let getDepConst (ref : Name) : Option Name :=
+    if reserved.contains ref then none
+    else if ref.isStr && ref.getString!.startsWith "_simp_" then some ref.getPrefix
+    else some ref
+  let visitExpr (i : Nat) (k : NeedsKind) (e : Expr) (deps : Needs) : Needs :=
+    Expr.foldConsts e deps fun c deps => Id.run do
+      let mut deps := deps
+      if let some c := getDepConst c then
+        if let some j := env.getModuleIdxFor? c then
+          let k' : NeedsKind := { k with isMeta := k.isMeta && !isDeclMeta' env c }
+          if j != i then
+            deps := deps.unionAt k' (.singleton j)
+            for indMod in indirect[c]?.getD #[] do
+              if (transDeps[i]!.availFor k').has indMod then
+                deps := deps.unionAt k' (.singleton indMod)
+      return deps
+  let mut usedAllowlist : Std.HashSet (Name × Import) := {}
+  let mut checked := 0
+  for (f, m) in files.zip mods do
+    let some i := env.getModuleIdx? m
+      | errs := errs.push (reject s!"{f}: built module {m} is missing from the imported environment")
+        continue
+    let md := env.header.moduleData[i]!
+    unless md.isModule do
+      errs := errs.push (reject s!"{f}: built module {m} was not compiled as a `module`")
+      continue
+    let some header := headerMap[f]?
+      | errs := errs.push (reject s!"{f}: parsed header is missing")
+        continue
+    let withInit := Elab.HeaderSyntax.imports header (includeInit := true)
+    let explicit := Elab.HeaderSyntax.imports header (includeInit := false)
+    unless md.imports == withInit do
+      errs := errs.push (reject s!"{f}: built .olean imports for {m} do not match the tracked source header")
+      continue
+    let mut needs : Needs := .empty
+    for ci in md.constants do
+      let pubCI? := if isPrivateName ci.name then none else (env.setExporting true).find? ci.name
+      let kType : NeedsKind := { isExported := pubCI?.isSome, isMeta := isDeclMeta' env ci.name }
+      needs := visitExpr i kType ci.type needs
+      if let some e := ci.value? (allowOpaque := true) then
+        let kVal := if kType.isMeta then kType else
+          if pubCI?.any (·.hasValue (allowOpaque := true)) then .pub else .priv
+        needs := visitExpr i kVal e needs
+      if let .recInfo rv := ci then
+        for rule in rv.rules do
+          needs := visitExpr i kType rule.rhs needs
+    let mut missingExtra := false
+    for use in getExtraModUses env i do
+      match env.getModuleIdx? use.module with
+      | some j =>
+        if j != i then
+          needs := needs.unionAt { isExported := use.isExported, isMeta := use.isMeta } (.singleton j)
+      | none =>
+        missingExtra := true
+        errs := errs.push (reject s!"{f}: ExtraModUse names {use.module}, which is missing from the loaded environment")
+    if missingExtra then
+      continue
+    for j in [:nMods] do
+      if revPreserve.has j then
+        for k in NeedsKind.all do
+          if transDeps[i]!.has k j then
+            needs := needs.unionAt { isExported := false, isMeta := k.isMeta } (.singleton j)
+    unless needs.coveredBy transDeps[i]! do
+      errs := errs.push (reject s!"{f}: computed dependency needs for {m} are not covered by its transitive imports")
+      continue
+    let hasPrelude := withInit.size == explicit.size
+    let mut initAvail : Needs := .empty
+    if !hasPrelude then
+      match env.getModuleIdx? `Init with
+      | some j =>
+        let t0 := addTransitiveImps .empty { module := `Init, isExported := true, isMeta := false } j transDeps[j]!
+        initAvail := addTransitiveImps t0 { module := `Init, isExported := true, isMeta := true } j transDeps[j]!
+      | none =>
+        errs := errs.push (reject s!"{f}: implicit prelude module `Init` is missing from the loaded environment")
+        continue
+    let mut covs : Array Needs := #[]
+    let mut missingImp := false
+    for imp in explicit do
+      match env.getModuleIdx? imp.module with
+      | some j => covs := covs.push (addTransitiveImps .empty imp j transDeps[j]!)
+      | none =>
+        missingImp := true
+        errs := errs.push (reject s!"{f}: direct import `{imp}` is missing from the loaded environment")
+    if missingImp then
+      continue
+    let mut entries : List (Bool × Needs) := []
+    for h1 : idx in [:explicit.size] do
+      let imp := explicit[idx]
+      let mut without := initAvail
+      for idx2 in [:explicit.size] do
+        if idx2 != idx then
+          without := without.unionAll covs[idx2]!
+      let preKeep := imp.importAll || !needs.coveredBy without
+      entries := entries ++ [(preKeep, covs[idx]!)]
+    let kept := (selectKept needs initAvail entries).toArray
+    for h1 : idx in [:explicit.size] do
+      if !kept[idx]! then
+        let imp := explicit[idx]
+        if allowedUnusedImports.contains (m, imp) then
+          usedAllowlist := usedAllowlist.insert (m, imp)
+        else
+          errs := errs.push (reject s!"{f}: unused direct import `{imp}`")
+    checked := checked + 1
+  if checked == 0 then
+    errs := errs.push (reject "no library module was checked for unused imports")
+  for (m, imp) in allowedUnusedImports do
+    unless usedAllowlist.contains (m, imp) do
+      errs := errs.push (reject
+        s!"allowlisted unused import ({m}, `{imp}`) is unnecessary or absent: remove it from allowedUnusedImports")
+  return errs
+
 unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   let config ← checkConfig
   unless config.isEmpty do
@@ -1966,19 +2601,29 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   unless selected.isEmpty do
     return selected
   let allFiles ← trackedLeanFiles
-  let notModules ← checkModuleFiles allFiles
+  let allHeaders ← readHeaders allFiles
+  let notModules := checkModuleFiles allFiles allHeaders
   unless notModules.isEmpty do
     return notModules
+  let dupImports := checkDuplicateImports allFiles allHeaders
   let built ← build files
   unless built.isEmpty do
     return built
+  let missingOleans ← checkOleanFiles pkg.leanLibDir files mods
+  unless missingOleans.isEmpty do
+    return missingOleans ++ dupImports
   let codes ← checkCodes pkg.leanLibDir mods
   let commentErrs ← checkComments opts
   let regulaErrs ← checkRegula mods
   let toolLoads ← checkToolLoads pkg.leanLibDir
   initSearchPath (← findSysroot) [pkg.leanLibDir]
   enableInitializersExecution
-  let env ← importModules ((mods.map fun m => { module := m }).push { module := `Std.Internal.UV.System }) {} (loadExts := true)
+  let imps := (mods.map fun m => { module := m : Import }).push { module := `Std.Internal.UV.System }
+  let env ← withImporting do
+    let (_, s) ← importModulesCore imps (isExported := true) |>.run
+    let s := s.markAllExported
+    finalizeImport s imps {} (leakEnv := true) (loadExts := true) (isModule := true)
+  let importErrs := dupImports ++ checkImports env files mods allFiles allHeaders
   let choices ← IO.ofExcept (importChoices env)
   let idxs := mods.filterMap env.getModuleIdx?
   let mut errs : Array Rejection := #[]
@@ -2026,7 +2671,7 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   unless storedImports do
     errs := errs.push { rule := "LOADED", message :=
       s!"the library declares no {storedImport} that imports modules, the one declaration the rule lets import without loading the extensions' state: read the rule's exception again" }
-  return errs ++ checkProcess env compiled ++ codes ++ commentErrs ++ regulaErrs ++ toolLoads
+  return errs ++ checkProcess env compiled ++ importErrs ++ codes ++ commentErrs ++ regulaErrs ++ toolLoads
 
 def checkUsage : String :=
   "usage: lean --run tools/check.lean [--base-ref <ref>] | --tests | --tests-module <file> <out> | --loads <file> <libDir> <out> | --comments [<file>]"

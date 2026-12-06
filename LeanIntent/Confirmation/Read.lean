@@ -1,9 +1,7 @@
 module
 
-public import Lean
 public import LeanIntent.Confirmation
 public import LeanIntent.Render
-public import LeanIntent.Loaded
 
 public section
 

@@ -4,9 +4,7 @@ public import Lean
 public import LeanIntent.Explain
 public import LeanIntent.Print
 public import LeanIntent.Print.Meaning
-public import LeanIntent.Cone
 public import LeanIntent.Generic
-public import LeanIntent.Loaded
 
 public section
 

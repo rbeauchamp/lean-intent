@@ -72,14 +72,14 @@ theorem not_generic :
   · simp only [inhabitedDom, List.mem_singleton] at hd
     subst hd
     exact ⟨()⟩
-  · obtain ⟨⟨w, hw⟩, -⟩ := (o2_correct _).mp h
+  · obtain ⟨⟨_, hw⟩, -⟩ := (o2_correct _).mp h
     exact none (hw _ (List.mem_singleton_self _))
   · obtain ⟨w, hw⟩ := (goals_singleton _).mp h
     exact noMeet hw
   · simp only [inhabitedValue, inhabitedRecord, List.mem_singleton] at hp
     subst hp
     exact ⟨(), none⟩
-  · obtain ⟨w, hw⟩ := (o3_correct _).mp h _ (List.mem_singleton_self _)
+  · obtain ⟨_, hw⟩ := (o3_correct _).mp h _ (List.mem_singleton_self _)
     exact hw ⟨()⟩
   · exact (goals_singleton _).mpr fun _ _ hm => noMeet hm
   · exact not_o4_of_idle (r := inhabitedStep Unit) (w := fun s => s) (fun _ => rfl) meet h

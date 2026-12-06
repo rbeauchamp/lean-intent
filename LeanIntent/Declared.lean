@@ -2,6 +2,7 @@ module
 
 public import LeanIntent.Declared.Handler
 public meta import LeanIntent.Declared.Handler
+public meta import Lean.Elab.Deriving.Basic
 
 public section
 

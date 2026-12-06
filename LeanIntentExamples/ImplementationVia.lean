@@ -1,6 +1,5 @@
 module
 
-public import LeanIntent.Implementation
 public import LeanIntentExamples.Awaiting
 public import LeanIntentExamples.Execution
 public import LeanIntentExamples.Required
