@@ -1204,6 +1204,7 @@ def ensureRegulaDir (pin : RegulaPin) : IO System.FilePath := do
 
 def regulaEnv (proofDir : String) : Array (String × Option String) :=
   #[("REGULA_PROOF", some proofDir), ("REGULA_FULL", none),
+    ("REGULA_SHARD", none), ("REGULA_RECEIPT_OUT", none),
     ("LEAN_PATH", none), ("LEAN_SRC_PATH", none), ("LEAN_GITHASH", none),
     ("LAKE_CACHE_DIR", some ""), ("LAKE_NO_CACHE", some "true"),
     ("LAKE_ARTIFACT_CACHE", some "false"), ("LAKE_RESTORE_ARTIFACTS", some "false"),
