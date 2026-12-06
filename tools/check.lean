@@ -209,76 +209,11 @@ def auditConstant (env : Environment) (mod : Name) (c : Name) (ci : ConstantInfo
       errs := errs.push (reject s!"rests on the axiom {a}")
   return errs
 
-partial def atoms (stx : Syntax) (acc : Array String) : Array String :=
-  match stx with
-  | .atom _ val => acc.push val
-  | .node _ _ args => args.foldl (fun acc arg => atoms arg acc) acc
-  | _ => acc
-
-partial def nodes (stx : Syntax) (acc : Array Syntax) : Array Syntax :=
-  match stx with
-  | .node _ _ args => args.foldl (fun acc arg => nodes arg acc) (acc.push stx)
-  | _ => acc
-
-partial def syntaxKinds (stx : Syntax) (acc : Std.HashSet Name) : Std.HashSet Name :=
-  match stx with
-  | .node _ k args => args.foldl (fun acc arg => syntaxKinds arg acc) (acc.insert k)
-  | _ => acc.insert stx.getKind
-
-partial def treeEnvs (t : Elab.InfoTree) (acc : Array Environment) : Array Environment :=
-  match t with
-  | .context (.commandCtx cci) child => treeEnvs child (acc.push cci.env)
-  | .context _ child => treeEnvs child acc
-  | .node _ cs => cs.foldl (fun a c => treeEnvs c a) acc
-  | .hole _ => acc
-
-def hasProjectDispatchCandidate (declared isMacro : Name → Bool) (env : Environment)
-    (kind : SyntaxNodeKind) : Bool :=
-  let has {γ : Type} (attr : KeyedDeclsAttribute γ) : Bool :=
-    (attr.getEntries env kind).any fun entry => declared entry.declName && !isMacro entry.declName
-  has Elab.Command.commandElabAttribute ||
-    has Elab.Term.termElabAttribute ||
-    has Elab.Tactic.tacticElabAttribute ||
-    has Elab.Do.doElemElabAttribute ||
-    has Elab.Tactic.Try.tryTacticElabAttribute ||
-    has Elab.Tactic.Grind.grindTacElabAttribute ||
-    has Elab.Tactic.Grind.symSimprocElabAttribute ||
-    has Elab.Tactic.Grind.symDischargerElabAttribute ||
-    has Elab.Tactic.Grind.symDSimprocElabAttribute ||
-    has Elab.Command.inductiveElabAttr ||
-    has Elab.Term.Quotation.precheckAttribute ||
-    has Elab.Do.controlInfoElemAttribute
-
 def testsLean : String := "4.36.0"
 
-def testTokens : List String :=
-  ["#eval", "#eval!", "#guard", "run_cmd", "run_elab", "run_meta", "run_tac", "by_elab",
-   "test_extern", "native_decide", "#guard_msgs", "#guard_panic", "#guard_expr", "#check_simp",
-   "#check_tactic", "#check_tactic_failure"]
+def testsWorkerFile : String := "tools/tests_worker.lean"
 
-def otherTokens : List String :=
-  ["#check", "#check_failure", "#check_assertions", "#synth", "#reduce", "#print", "#where",
-   "#version", "#exit", "#import_path", "#show_deprecated_modules", "#dump_async_env_state",
-   "#discr_tree_key", "#discr_tree_simp_key", "#grind_lint", "#widget", "#time", "#info_trees",
-   "#with_exporting", "#v["]
-
-def nativeConfig (n : Syntax) : Bool :=
-  let item (kinds : List Name) (names : List Name) (m : Syntax) : Bool :=
-    kinds.contains m.getKind && m[1].isIdent && names.contains m[1].getId.eraseMacroScopes
-  let vals := [``Parser.Term.valConfigItem, ``Parser.Tactic.valConfigItem]
-  item ([``Parser.Term.posConfigItem, ``Parser.Tactic.posConfigItem] ++ vals) [`native] n ||
-    (n.getKind == ``Parser.Tactic.decide && (nodes n #[]).any (item vals [`config]))
-
-def nameKey : Name → String
-  | .anonymous => "_"
-  | .str p s => nameKey p ++ "." ++ s.quote
-  | .num p k => nameKey p ++ "." ++ toString k
-
-partial def syntaxKey : Syntax → String
-  | .missing => "?"
-  | .atom _ val => val.quote
-  | .ident _ _ n _ => "`" ++ nameKey n
-  | .node _ k args => "(" ++ nameKey k ++ args.foldl (fun acc a => acc ++ " " ++ syntaxKey a) "" ++ ")"
+def testsMaxJobs : Nat := 3
 
 unsafe def elaborate (path file : String) (mod : Name) (opts : Options) (so : String) :
     IO (Environment × Elab.IncrementalState) := do
@@ -300,72 +235,6 @@ unsafe def elaborate (path file : String) (mod : Name) (opts : Options) (so : St
     return ← fail s.commandState.messages
   return (headerEnv, s)
 
-unsafe def testsOfModule (path file : String) (mod : Name) (mods : Array Name)
-    (out : System.FilePath) : IO (Array String) := do
-  let opts := ({} : Options).setBool `Elab.async false
-  let (headerEnv, s) ← elaborate path file mod opts "so its tests cannot be read"
-  if s.commandState.messages.reportedPlusUnreported.any (·.data.hasTag (· == `hasSorry)) then
-    throw <| IO.userError s!"{path}: cannot inspect tests of a file using `sorry` or `debug.byAsSorry`"
-  let env := s.commandState.env
-  let modIdxs : Std.HashSet ModuleIdx := mods.foldl (init := {}) fun s m =>
-    match env.getModuleIdx? m with
-    | some idx => s.insert idx
-    | none => s
-  let declared (c : Name) : Bool :=
-    match env.getModuleIdxFor? c with
-    | some idx => modIdxs.contains idx
-    | none => env.contains c
-  let isMacro (c : Name) : Bool := (env.find? c).any (·.type.isConstOf ``Macro)
-  let mut snap := s.initialSnap
-  let mut prevEnv := headerEnv
-  let mut seen : Std.HashMap String Nat := {}
-  let mut tests : Array String := #[]
-  repeat
-    let cmd := snap.stx
-    let key := syntaxKey cmd
-    let k := seen.getD key 0 + 1
-    seen := seen.insert key k
-    let cmdEnv := snap.elabSnap.resultSnap.get.cmdState.env
-    let trees := snap.elabSnap.infoTreeSnap.get.infoTree?.toList
-    let (syntaxes, elaborators, sawByAsSorry) := trees.foldl (init := (#[cmd], #[], false))
-      fun acc tree => tree.foldInfo (init := acc) fun _ info (ss, es, byAsSorry) =>
-        match info with
-        | .ofCommandInfo i => (ss.push i.stx, es.push i.elaborator, byAsSorry)
-        | .ofTermInfo i => (ss.push i.stx, es.push i.elaborator, byAsSorry)
-        | .ofPartialTermInfo i => (ss.push i.stx, es.push i.elaborator, byAsSorry)
-        | .ofDelabTermInfo i => (ss.push i.stx, es.push i.elaborator, byAsSorry)
-        | .ofTacticInfo i => (ss.push i.stx, es.push i.elaborator, byAsSorry)
-        | .ofChoiceInfo i => (ss.push i.stx, es.push i.elaborator, byAsSorry)
-        | .ofChoiceResolutionInfo i => (ss.push i.stx, es, byAsSorry)
-        | .ofMacroExpansionInfo i => ((ss.push i.stx).push i.output, es, byAsSorry)
-        | .ofOptionInfo i => (ss, es, byAsSorry || i.optionName == `debug.byAsSorry)
-        | _ => (ss, es, byAsSorry)
-    if sawByAsSorry then
-      throw <| IO.userError s!"{path}: cannot inspect tests when `debug.byAsSorry` is configured"
-    let tokens := syntaxes.foldl (fun acc stx => atoms stx acc) #[]
-    for a in tokens do
-      if let '#' :: c :: _ := a.toList then
-        unless !c.isAlpha || testTokens.contains a || otherTokens.contains a do
-          throw <| IO.userError s!"{path}: the command token {a} is neither a test's nor another's that the listing knows"
-    let kinds := syntaxes.foldl (fun acc stx => syntaxKinds stx acc) {}
-    let envs := trees.foldl (fun acc t => treeEnvs t acc) #[prevEnv, cmdEnv]
-    let hasCandidate := envs.any fun e =>
-      kinds.fold (init := false) fun hit kind =>
-        hit || hasProjectDispatchCandidate declared isMacro e kind
-    if tokens.any testTokens.contains ||
-        (syntaxes.foldl (fun acc stx => nodes stx acc) #[]).any nativeConfig ||
-        elaborators.any (fun e => declared e && !isMacro e) ||
-        hasCandidate then
-      tests := tests.push s!"{path.quote} {k} {key}"
-    prevEnv := cmdEnv
-    match snap.nextCmdSnap? with
-    | some next => snap := next.get
-    | none => break
-  let olean := modToFilePath out mod "olean"
-  if let some dir := olean.parent then IO.FS.createDirAll dir
-  writeModule env olean
-  return tests
-
 def importsOf (file : String) : IO (Array Name) := do
   let input ← IO.FS.readFile file
   let (header, _, messages) ← Parser.parseHeader (Parser.mkInputContext input file)
@@ -381,6 +250,106 @@ partial def importOrder (n : Nat) (deps : Nat → Array Nat) : Option (Array Nat
       | none => none
   go #[]
 
+def readyTasks (order : Array Nat) (deps : Array (Array Nat)) (launched done : Array Bool)
+    (slots : Nat) : Array Nat :=
+  go order.toList #[]
+where
+  go : List Nat → Array Nat → Array Nat
+    | [], picked => picked
+    | i :: rest, picked =>
+      if picked.size >= slots then picked
+      else if !launched.getD i true && (deps.getD i #[]).all (fun d => done.getD d false) then
+        go rest (picked.push i)
+      else
+        go rest picked
+
+theorem readyTasks_go_size_le (deps : Array (Array Nat)) (launched done : Array Bool)
+    (slots : Nat) :
+    ∀ (xs : List Nat) (picked : Array Nat),
+      picked.size ≤ slots →
+      (readyTasks.go deps launched done slots xs picked).size ≤ slots
+  | [], _, hp => hp
+  | i :: rest, picked, hp => by
+    unfold readyTasks.go
+    split
+    · exact hp
+    · split
+      · rename_i hlt _
+        exact readyTasks_go_size_le deps launched done slots rest (picked.push i) (by simp; omega)
+      · exact readyTasks_go_size_le deps launched done slots rest picked hp
+
+theorem readyTasks_size_le (order : Array Nat) (deps : Array (Array Nat))
+    (launched done : Array Bool) (slots : Nat) :
+    (readyTasks order deps launched done slots).size ≤ slots :=
+  readyTasks_go_size_le deps launched done slots order.toList #[] (Nat.zero_le slots)
+
+theorem readyTasks_go_mem (deps : Array (Array Nat)) (launched done : Array Bool)
+    (slots : Nat) :
+    ∀ (xs : List Nat) (picked : Array Nat) (x : Nat),
+      x ∈ (readyTasks.go deps launched done slots xs picked).toList →
+      x ∈ picked.toList ∨
+        (x ∈ xs ∧ launched.getD x true = false ∧
+          ∀ d ∈ (deps.getD x #[]).toList, done.getD d false = true)
+  | [], _, _, hx => .inl hx
+  | i :: rest, picked, x, hx => by
+    unfold readyTasks.go at hx
+    split at hx
+    · exact .inl hx
+    · split at hx
+      · rename_i _ hcond
+        rcases readyTasks_go_mem deps launched done slots rest (picked.push i) x hx with hmem | ⟨hr, hl, hd⟩
+        · simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hmem
+          rcases hmem with hp | rfl
+          · exact .inl hp
+          · simp only [Bool.and_eq_true, Bool.not_eq_true', Array.all_eq_true_iff_forall_mem] at hcond
+            exact .inr ⟨List.mem_cons_self, hcond.1, fun d hd => hcond.2 d (Array.mem_def.mpr hd)⟩
+        · exact .inr ⟨List.mem_cons_of_mem i hr, hl, hd⟩
+      · rcases readyTasks_go_mem deps launched done slots rest picked x hx with hp | ⟨hr, hl, hd⟩
+        · exact .inl hp
+        · exact .inr ⟨List.mem_cons_of_mem i hr, hl, hd⟩
+
+theorem readyTasks_mem_spec (order : Array Nat) (deps : Array (Array Nat))
+    (launched done : Array Bool) (slots x : Nat)
+    (hx : x ∈ (readyTasks order deps launched done slots).toList) :
+    x ∈ order.toList ∧ launched.getD x true = false ∧
+      ∀ d ∈ (deps.getD x #[]).toList, done.getD d false = true := by
+  rcases readyTasks_go_mem deps launched done slots order.toList #[] x hx with h | h
+  · simp at h
+  · exact h
+
+theorem readyTasks_go_nodup (deps : Array (Array Nat)) (launched done : Array Bool)
+    (slots : Nat) :
+    ∀ (xs : List Nat) (picked : Array Nat),
+      xs.Nodup → picked.toList.Nodup → (∀ y ∈ picked.toList, y ∉ xs) →
+      (readyTasks.go deps launched done slots xs picked).toList.Nodup
+  | [], _, _, hp, _ => hp
+  | i :: rest, picked, hxs, hp, hdisj => by
+    have ⟨hni, hrest⟩ := List.nodup_cons.mp hxs
+    unfold readyTasks.go
+    split
+    · exact hp
+    · split
+      · apply readyTasks_go_nodup deps launched done slots rest (picked.push i) hrest
+        · rw [Array.toList_push, List.nodup_append]
+          refine ⟨hp, by simp, fun a ha b hb => ?_⟩
+          simp only [List.mem_singleton] at hb
+          subst hb
+          intro heq
+          subst heq
+          exact hdisj a ha List.mem_cons_self
+        · intro y hy
+          simp only [Array.toList_push, List.mem_append, List.mem_singleton] at hy
+          rcases hy with hy | rfl
+          · exact fun hr => hdisj y hy (List.mem_cons_of_mem i hr)
+          · exact hni
+      · exact readyTasks_go_nodup deps launched done slots rest picked hrest hp
+          (fun y hy hr => hdisj y hy (List.mem_cons_of_mem i hr))
+
+theorem readyTasks_nodup (order : Array Nat) (deps : Array (Array Nat))
+    (launched done : Array Bool) (slots : Nat) (hnd : order.toList.Nodup) :
+    (readyTasks order deps launched done slots).toList.Nodup :=
+  readyTasks_go_nodup deps launched done slots order.toList #[] hnd List.nodup_nil (by simp)
+
 def moduleTestsFile (out : System.FilePath) (mod : Name) : System.FilePath :=
   modToFilePath out mod "tests"
 
@@ -392,15 +361,120 @@ def runSelf (args : Array String) (cwd : Option System.FilePath := none) : IO (A
     throw <| IO.userError s!"lean --run tools/check.lean {" ".intercalate args.toList} exited with status {o.exitCode}:\n{o.stderr}{o.stdout}"
   return ((o.stdout.splitOn "\n").filter (· ≠ "")).toArray
 
-unsafe def moduleTests (file out : String) : IO Unit := do
-  let files ← trackedLeanFiles
-  let mods ← moduleNames files
-  let some mod := (files.zip mods).find? (·.1 == file) |>.map (·.2)
-    | throw <| IO.userError s!"{file} is not a Lean file Git's index lists here"
-  let pre := (← git #["rev-parse", "--show-prefix"]).trimAscii.toString
-  initSearchPath (← findSysroot) [out]
-  let tests ← testsOfModule (pre ++ file) file mod mods out
-  IO.FS.writeFile (moduleTestsFile out mod) (String.join (tests.toList.map (· ++ "\n")))
+def compileTestsWorker (lean : Lake.LeanInstall) (top binDir : System.FilePath) :
+    IO System.FilePath := do
+  let workerSrc := top / testsWorkerFile
+  let workerC := binDir / "tests_worker.c"
+  let workerExe := (binDir / "tests_worker").addExtension System.FilePath.exeExtension
+  let cOut ← IO.Process.output {
+    cmd := lean.lean.toString
+    args := #["-R", top.toString, "-DwarningAsError=true", "-c", workerC.toString, workerSrc.toString]
+    env := #[("LEAN_SYSROOT", some lean.sysroot.toString), ("LEAN_PATH", none)]
+  }
+  unless cOut.exitCode == 0 do
+    throw <| IO.userError s!"compiling {testsWorkerFile} failed (status {cOut.exitCode}):\n{cOut.stderr}{cOut.stdout}"
+  let rpathArgs : Array String :=
+    if System.Platform.isWindows then #[]
+    else #[
+      "-rdynamic",
+      "-Xlinker", "-rpath", "-Xlinker", lean.leanLibDir.toString,
+      "-Xlinker", "-rpath", "-Xlinker", lean.systemLibDir.toString
+    ]
+  let linkArgs := #["-leanshared", "-O2"] ++ rpathArgs ++ #[
+    "-o", workerExe.toString,
+    workerC.toString,
+    "-L", lean.leanLibDir.toString,
+    "-lleanshared", "-lleanshared_2", "-lleanshared_1", "-lInit_shared"
+  ]
+  let lOut ← IO.Process.output {
+    cmd := lean.leanc.toString
+    args := linkArgs
+    env := #[("LEAN_SYSROOT", some lean.sysroot.toString)]
+  }
+  unless lOut.exitCode == 0 do
+    throw <| IO.userError s!"linking {testsWorkerFile} failed (status {lOut.exitCode}):\n{lOut.stderr}{lOut.stdout}"
+  return workerExe
+
+def workerEnv (lean : Lake.LeanInstall) : IO (Array (String × Option String)) := do
+  let existing ← Lake.getSearchPath Lake.sharedLibPathEnvVar
+  let libPath := System.SearchPath.toString (lean.sharedLibPath ++ existing)
+  return #[
+    ("LEAN_SYSROOT", some lean.sysroot.toString),
+    (Lake.sharedLibPathEnvVar, some libPath)
+  ]
+
+structure RunningWorker where
+  idx : Nat
+  file : String
+  child : IO.Process.Child { stdin := .null, stdout := .piped, stderr := .piped }
+  stdoutTask : Task (Except IO.Error String)
+  stderrTask : Task (Except IO.Error String)
+
+def runTestWorkers (lean : Lake.LeanInstall) (workerExe : System.FilePath)
+    (files : Array String) (mods : Array Name) (deps : Array (Array Nat))
+    (order : Array Nat) (modsDir : System.FilePath) : IO Unit := do
+  for m in mods do
+    if let some dir := (modToFilePath modsDir m "olean").parent then
+      IO.FS.createDirAll dir
+  let env ← workerEnv lean
+  let n := files.size
+  let runningRef ← IO.mkRef (#[] : Array RunningWorker)
+  try
+    let mut launched := Array.replicate n false
+    let mut done := Array.replicate n false
+    let mut doneCount := 0
+    while doneCount < n do
+      let curRunning ← runningRef.get
+      if curRunning.size < testsMaxJobs then
+        let toLaunch := readyTasks order deps launched done (testsMaxJobs - curRunning.size)
+        for i in toLaunch do
+          launched := launched.set! i true
+          let child ← IO.Process.spawn {
+            cmd := workerExe.toString
+            args := #[files[i]!, modsDir.toString]
+            env
+            stdin := .null
+            stdout := .piped
+            stderr := .piped
+          }
+          let stdoutTask ← IO.asTask child.stdout.readToEnd Task.Priority.dedicated
+          let stderrTask ← IO.asTask child.stderr.readToEnd Task.Priority.dedicated
+          runningRef.modify (·.push { idx := i, file := files[i]!, child, stdoutTask, stderrTask })
+      let active ← runningRef.get
+      if active.isEmpty then
+        throw <| IO.userError "internal error: no runnable test worker remaining before completion"
+      let mut stillRunning : Array RunningWorker := #[]
+      let mut finished : Array (RunningWorker × UInt32) := #[]
+      for w in active do
+        match ← w.child.tryWait with
+        | some code => finished := finished.push (w, code)
+        | none => stillRunning := stillRunning.push w
+      runningRef.set stillRunning
+      if finished.isEmpty then
+        IO.sleep 10
+      else
+        let mut collected : Array (RunningWorker × UInt32 × String × String) := #[]
+        for (w, code) in finished do
+          let stdout := match w.stdoutTask.get with
+            | .ok s => s
+            | .error e => s!"<stdout read error: {e}>\n"
+          let stderr := match w.stderrTask.get with
+            | .ok s => s
+            | .error e => s!"<stderr read error: {e}>\n"
+          collected := collected.push (w, code, stdout, stderr)
+        for (w, code, stdout, stderr) in collected do
+          unless code == 0 do
+            throw <| IO.userError s!"{testsWorkerFile} {w.file} exited with status {code}:\n{stderr}{stdout}"
+          done := done.set! w.idx true
+          doneCount := doneCount + 1
+  finally
+    let remaining ← runningRef.get
+    for w in remaining do
+      try w.child.kill catch _ => pure ()
+    for w in remaining do
+      try discard w.child.wait catch _ => pure ()
+      try discard w.stdoutTask.get catch _ => pure ()
+      try discard w.stderrTask.get catch _ => pure ()
 
 def projectTests : IO (Array String) := do
   unless Lean.versionString == testsLean do
@@ -409,22 +483,33 @@ def projectTests : IO (Array String) := do
   if files.isEmpty then
     throw <| IO.userError "the project tracks no Lean file"
   let mods ← moduleNames files
+  if hasDuplicateNames mods then
+    throw <| IO.userError "Git's index maps multiple tracked Lean files to the same module name"
   let deps ← files.mapM fun f => return (← importsOf f).filterMap fun m => mods.findIdx? (· == m)
   let some order := importOrder files.size (deps[·]!)
     | throw <| IO.userError "the imports of the project's Lean files form a cycle"
-  let out ← IO.FS.createTempDir
+  let top ← IO.FS.realPath (System.FilePath.mk (← git #["rev-parse", "--show-toplevel"]).trimAscii.toString)
+  let (_, lean?, _) ← Lake.findInstall?
+  let some lean := lean? | throw <| IO.userError "Lake found no Lean installation"
+  let rawOut ← IO.FS.createTempDir
   try
+    let out ← IO.FS.realPath rawOut
+    let binDir := out / "bin"
+    let modsDir := out / "mods"
+    IO.FS.createDir binDir
+    IO.FS.createDir modsDir
+    let workerExe ← compileTestsWorker lean top binDir
+    runTestWorkers lean workerExe files mods deps order modsDir
     let mut tests : Array String := #[]
     for i in order do
-      discard <| runSelf #["--tests-module", files[i]!, out.toString]
-      tests := tests ++ (← IO.FS.lines (moduleTestsFile out mods[i]!))
+      tests := tests ++ (← IO.FS.lines (moduleTestsFile modsDir mods[i]!))
     let pkg ← loadConfig
     unless pkg.testDriver.isEmpty do
       let pre := (← git #["rev-parse", "--show-prefix"]).trimAscii.toString
       tests := tests.push s!"{(pre ++ "lakefile.toml").quote} testDriver {pkg.testDriver.quote}"
     return tests
   finally
-    IO.FS.removeDirAll out
+    IO.FS.removeDirAll rawOut
 
 def boundQueries : List (Name × String) :=
   [(``IO.Process.spawn, "lean_io_process_spawn"), (``IO.appPath, "lean_io_app_path"),
@@ -2674,7 +2759,7 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   return errs ++ checkProcess env compiled ++ importErrs ++ codes ++ commentErrs ++ regulaErrs ++ toolLoads
 
 def checkUsage : String :=
-  "usage: lean --run tools/check.lean [--base-ref <ref>] | --tests | --tests-module <file> <out> | --loads <file> <libDir> <out> | --comments [<file>]"
+  "usage: lean --run tools/check.lean [--base-ref <ref>] | --tests | --loads <file> <libDir> <out> | --comments [<file>]"
 
 def parseCheckArgs (args : List String) : Except String CheckOpts :=
   go args {}
@@ -2698,9 +2783,6 @@ public unsafe def main (args : List String) : IO UInt32 := do
   | ["--tests"] =>
     for t in ← Check.projectTests do
       IO.println t
-    return 0
-  | ["--tests-module", file, out] =>
-    Check.moduleTests file out
     return 0
   | ["--loads", file, libDir, out] =>
     Check.fileLoads file libDir out
