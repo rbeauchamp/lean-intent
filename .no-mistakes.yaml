@@ -1,23 +1,34 @@
 # Configuration of the no-mistakes pipeline that a change to lean-intent passes through on the
 # owner's machine. A cloud session cannot run it: CONTRIBUTING.md says what one has done in its place.
 #
-# `test` is no-mistakes' fixed name for one of its steps and for the key below; lean-intent itself
-# has no tests. Every claim the library makes about itself is a theorem Lean's kernel checks, and
-# tools/check.lean is the repository's one check program: it builds the library with warnings as
-# errors, refuses a Lean file that is not a `module` file, checks duplicate/subsumed and unused
-# direct imports (`IMPORTS`), audits the axioms every declaration
-# rests on and the runtime functions its compiled code calls, runs the audit of declared types'
-# codes over every declaration (through tools/codes.lean, a program it runs because it is not
-# itself built against the library), enforces the Lean comment ratchet (`NO-COMMENTS` against
-# tools/comment-ratchet.json), runs out-of-tree strict `rbeauchamp/regula` `standard-logical`
-# proof-verdict checking (`REGULA` against `tools/regula.pin`), refuses a declaration, of the
-# library or of a Lean file under tools/, that imports modules in a way that leaves the state of
-# Lean's environment extensions unloaded (`LOADED`), refuses a library declaration handed an
-# environment that does not guard against an unloaded environment (`READERS`), and with --tests it
-# lists the repository's tests. no-mistakes
-# honours `test.instructions`, `test.no_surface`, `test.no_surface_fast_path` and `test.tests_as_evidence` only from the copy of
-# this file on the default branch, so a change to any of them governs the runs that follow its
-# merge.
+# `test` is no-mistakes' legacy step key below (alias for `verify`); lean-intent itself has no
+# tests. Every claim the pure library (`LeanIntent/`, `LeanIntentExamples/`) makes about itself is
+# a theorem Lean's kernel checks, while the optional turnkey CLI (`LeanIntentCLI/`,
+# `scripts/lean-intent.sh`) and Antigravity root plugin (`plugin.json`, `skills/`) add live
+# execution and plugin-validation surfaces governed by `test.instructions` below.
+# `tools/check.lean` is the repository's single Lean check program: it validates `lakefile.toml`
+# (`LAKE-CONFIG`: no `lakefile.lean`, no external `[[require]]`, closed key allowlists, and sole
+# `lean_exe` `lean-intent`), builds the pure library (`LeanIntent/`, `LeanIntentExamples/`),
+# `LeanIntentCLI/`, and the `lean-intent` executable with warnings as errors while keeping
+# `LeanIntentCLI` strictly outside `defaultTargets` (`LEAN-BUILD`), refuses any tracked Lean file
+# that is not a `module` file (`LEAN-MODULE`), checks duplicate/subsumed or redundant `Init` direct
+# imports across all tracked Lean files and unused direct imports across all built modules
+# (`IMPORTS`), audits axioms across all built modules (`AXIOMS`: standard axioms only, plus Lean's
+# `Lake.*` runtime axioms solely on non-theorem driver definitions in `LeanIntentCLI.Main`), audits
+# compiled pure-library code for process/environment queries (`PROCESS`), runs the audit of
+# declared types' codes over every pure-library declaration through `tools/codes.lean` (`CODES`),
+# enforces the Lean comment ratchet across every tracked Lean file (`NO-COMMENTS` against
+# `tools/comment-ratchet.json`), runs out-of-tree strict `rbeauchamp/regula` `standard-logical`
+# proof-verdict checking over the pure-library `defaultTargets` (`REGULA` against
+# `tools/regula.pin`), refuses any declaration across built modules or `tools/` that imports modules
+# with environment extensions left unloaded except `LeanIntent.Imported.stored` (`LOADED`), refuses
+# any pure-library declaration handed an environment that does not guard against an unloaded
+# environment (`READERS`), and with `--tests` lists the repository's tests across every tracked
+# Lean file and `lakefile.toml`. `LeanIntentCLI/` stays strictly outside `defaultTargets` and the
+# pure-library `PROCESS`/`CODES`/`REGULA`/`READERS` boundary. no-mistakes honours
+# `test.instructions`, `test.no_surface`, `test.no_surface_fast_path` and `test.tests_as_evidence`
+# only from the copy of this file on the default branch, so a change to any of them governs the
+# runs that follow its merge.
 #
 # Memory. Lean work runs through `no-mistakes admit` with a bound above its peak, so that it waits
 # until the bound fits the machine's memory budget beside all other admitted work. Earlier figures
@@ -262,17 +273,27 @@
 # seconds), updating `list_timeout` to `10m` and `heavy_steps.test.timeout` to `25m`.
 test:
   instructions: |
-    On lean-intent this step is verification. A change's claims are established by machine-checked proof, by derivation and by reading; lean-intent has no running product to drive.
-    1. The pipeline has already run the repository's checks in this step, in this run's own checkout of the change, as its configured test command (commands.test in .no-mistakes.yaml); do not run lean --run tools/check.lean, or that command, again. The context above this runbook states that run's result, at this pipeline's version on a line beginning "Configured test command already ran successfully as baseline" when it exited 0, or "Configured test command failed with exit code" followed by its exit status. Cite that run: its command and its exit status. If the context states no result of the configured test command, the checks did not run in this step: report the check open and say so. The configured test command exits 0 only if its listing of tests exits 0 and prints nothing and the check it runs first, through no-mistakes admit, exits 0; that check is lean --run tools/check.lean. It exits 0 only when lakefile.toml requires no other package, Lake builds every library module with no error and no warning (a sorry is a warning), every Lean file Git's index lists is a module file, every tracked Lean header has no duplicate/subsumed or redundant `Init` direct imports and every built library module has no missing `.olean`/`.olean.private`, `.olean`/header mismatch, unallowlisted unused direct import, or stale `allowedUnusedImports` entry (the rule `IMPORTS`), every declaration of the library rests only on Lean's axioms propext, Classical.choice and Quot.sound, the library's compiled code calls no runtime function that starts a process or asks where it runs or what its environment holds, the audit of declared types' codes (LeanIntent.CodeAudit, run by tools/codes.lean) accepts every declaration of the library, NO-COMMENTS accepts every tracked Lean file against tools/comment-ratchet.json, out-of-tree Regula (pinned in tools/regula.pin) emits its standard-logical proof-verdict pass on the resolved workspace directory, no declaration of the library or of a Lean file under tools/ imports modules with environment extensions left unloaded except `LeanIntent.Imported.stored` which hands back no environment (the rule `LOADED`), and every declaration of the library handed an environment begins with `LeanIntent.asking`/`askingIn`, takes a `LeanIntent.Loaded` proof, or is in the closed `stateless` exception list (the rule `READERS`). docs/adr/0001-repository-checks-and-trusted-base.md (with ADR-0002, ADR-0003, ADR-0004 and ADR-0009) says what each rule decides; claim no more than that.
-    2. Do not write, request or suggest a test, and do not improvise disposable break-it runs as evidence: lean-intent establishes its claims by theorems. A claim about what a theorem states is settled by reading its statement, binders and hypotheses included, never its docstring or name alone.
-    3. Report each claim by how it was established: machine-checked (a Lean proof that the check above built; cite the theorem and the command's exit status), argued (by derivation or by reading; cite the file and lines), observed (executed in this run for this claim), assumed (a hypothesis the change relies on; say why it is trusted) or open (not established; say what would establish it and which issue tracks it).
-  # lean-intent has no running product; proof, its check and reading settle its claims.
+    On lean-intent this step is verification. Pure library claims (`LeanIntent/`, `LeanIntentExamples/`) and documentation claims are established by machine-checked proof, derivation, and reading; however, lean-intent also ships an optional turnkey CLI (`LeanIntentCLI/`, built as `.lake/build/bin/lean-intent`, paired with POSIX launcher `scripts/lean-intent.sh`) and an Antigravity root plugin (`plugin.json`, `skills/`, `assets/logo.svg`), so this repository DOES have live executable and plugin-validation surfaces whenever a change touches them—whatever the general note on `no_surface: proceed` says.
+    1. Baseline checks (`commands.test`): The pipeline has already run `commands.test` in this step, in this run's own checkout of the change; do not run `lean --run tools/check.lean`, `lean --run tools/check.lean --tests`, or `commands.test` again. The context above this runbook states that run's result on a line beginning "Configured verification command already ran successfully as baseline" (or "Configured test command already ran successfully as baseline" on older runs) when it exited 0, or "... failed with exit code" followed by its exit status. Cite that run: its command and its exit status. If the context states no result of the configured command, the checks did not run in this step: report the check open and say so. `commands.test` exits 0 only if `lean --run tools/check.lean` exits 0 and `lean --run tools/check.lean --tests` exits 0 with empty stdout (both run through `no-mistakes admit`). `tools/check.lean` enforces all eleven repository rules: `LAKE-CONFIG` (no `lakefile.lean`, no external `[[require]]`, closed `lakefile.toml` key allowlists, and sole `lean_exe` `lean-intent` with `root = "LeanIntentCLI.Main"` and `supportInterpreter = true`), `LEAN-BUILD` (`LeanIntentCLI` strictly outside `defaultTargets`, tracked-file bijections, and `lake build --wfail` of `LeanIntent/`, `LeanIntentExamples/`, `LeanIntentCLI/`, and the `lean-intent` executable, where `sorry` is a warning), `LEAN-MODULE` (every tracked `.lean` file in `LeanIntent/`, `LeanIntentExamples/`, `LeanIntentCLI/`, and `tools/` is a `module` file), `IMPORTS` (no duplicate/subsumed or redundant `Init` direct imports across all tracked `.lean` files, and no missing `.olean`/`.olean.private`, `.olean`/header mismatch, unallowlisted unused direct import, or stale `allowedUnusedImports` entry across all built modules), `AXIOMS` (no declared axioms anywhere, and only `propext`, `Classical.choice`, and `Quot.sound` across all built declarations, plus Lean's own `Lake.*` runtime axioms solely on non-theorem driver definitions in `LeanIntentCLI.Main`), `PROCESS` (pure library `LeanIntent/` and `LeanIntentExamples/` compiled code calls no runtime function that starts a process or queries where it runs or what its environment holds, except `Lean.manualRoot`), `CODES` (`LeanIntent.CodeAudit` via `tools/codes.lean` accepts every pure-library declaration), `NO-COMMENTS` (pinned `no-comments` accepts every tracked `.lean` file against `tools/comment-ratchet.json`), `REGULA` (out-of-tree `rbeauchamp/regula` pinned in `tools/regula.pin` emits a passing `standard-logical` proof verdict over pure-library `defaultTargets`), `LOADED` (no declaration across built modules or `tools/` imports modules with environment extensions left unloaded except `LeanIntent.Imported.stored`), and `READERS` (every pure-library declaration handed an `Environment` begins with `LeanIntent.asking`/`askingIn`, takes a `LeanIntent.Loaded` proof, or is in the closed `stateless` list). `tools/check.lean` does NOT execute `.lake/build/bin/lean-intent` or `scripts/lean-intent.sh`, and does NOT run `agy plugin validate --strict .` or `shellcheck`; `LeanIntentCLI/` stays strictly outside `defaultTargets` and `PROCESS`/`CODES`/`REGULA`/`READERS`. `SPEC.md#checks` and `docs/adr/0001-repository-checks-and-trusted-base.md` (with ADR-0002, ADR-0003, ADR-0004, and ADR-0009) state what each rule decides; claim no more than that.
+    2. Decide each claim by the surface the change alters:
+       - Pure library (`LeanIntent/`, `LeanIntentExamples/`), documentation, or non-runtime config/CI metadata: do NOT write, request, or suggest a test, and do NOT invent disposable live runs as evidence for pure proof, library-theory, or prose/config claims settled by `commands.test`, kernel-checked theorems, derivation, or reading (`no-surface`). A claim about what a theorem states is settled by reading its exact statement, binders and hypotheses included, never its docstring or name alone.
+       - Turnkey CLI (`LeanIntentCLI/`) and POSIX launcher (`scripts/lean-intent.sh`): because `commands.test` builds `lean-intent` without executing it and `LeanIntentCLI/` sits outside `PROCESS`/`CODES`/`REGULA`/`READERS`, drive `.lake/build/bin/lean-intent` and/or `./scripts/lean-intent.sh` live whenever a change alters CLI flags, exit codes (`0`/`1`/`2`), workspace loading (`lakefile.lean`-before-`lakefile.toml`), path/symlink guards, `init` / `init --isolated`, `check` (`--strict`, `--no-awaiting`, `--exempt`, `--parent`, `--exclude-module`/`--exclude-decl`, worker execution), `render` (`--exact`, `--checked`), `answer`, runtime behavior of a pure-library reader invoked by the CLI where no theorem covers the claimed execution path, or launcher dispatch. Exercise both accept and refuse paths relevant to the change in a disposable directory created outside the run worktree (for example via `mktemp -d`, pointing any temporary Lake project at this worktree read-only and removing the temporary directory afterward so the strictly read-only Verify worktree stays completely clean—`.gitignore` ignores only `/.lake/`). Whenever `scripts/lean-intent.sh` is modified, also run `sh -n scripts/lean-intent.sh && shellcheck scripts/lean-intent.sh`. Report live CLI/launcher runs as `pass` or `fail` (`live: true`), citing exact commands, exit codes, and observed output (never quoting machine-local temporary paths in PR narrative prose); if a runtime CLI/launcher claim cannot be driven live, report it `open` with what was tried and return `inconclusive`, not `no-surface`.
+       - Antigravity root plugin (`plugin.json`, `skills/`, `assets/logo.svg`, or root-layout files): whenever a change alters the plugin manifest, skill files or references, logo, or repository-root files affecting plugin layout, run `agy plugin validate --strict .` (must exit `0` with zero errors and zero warnings), confirm no repository-root `AGENTS.md` exists, and confirm `skills/*/SKILL.md` stay under the `24,000`-byte Antigravity loader limit. Report `agy plugin validate --strict .` as `pass` or `fail` (`live: true`) with exit status and output (and if `agy` is unavailable when required for a plugin claim, report that claim `open` and return `inconclusive`, not `no-surface`).
+    3. Do not write, request, or suggest a committed test (`test.tests_as_evidence.policy: forbid`): disposable live drives of `LeanIntentCLI/`, `scripts/lean-intent.sh`, or `agy plugin validate --strict .` are runtime verification for the change, never tests to commit.
+    4. Report each claim by how it was established: `pass`/`fail` (`live: true`, driven against the real CLI, launcher, or `agy` plugin validator in this run), `machine-checked` (a Lean proof or repository checker built/run in this run; cite the theorem or checker and the command's exit status), `argued` (by derivation or by reading; cite the file and lines), `assumed` (a hypothesis the change relies on; say why it is trusted), or `open` (not established; say what would establish it and what is missing or which issue tracks it).
+  # `no_surface: proceed` lets pure library, proof, and documentation changes—whose claims are
+  # settled by `tools/check.lean`, theorems, derivation, and reading—complete without parking.
+  # It does NOT mean lean-intent has no live surface: `test.instructions` above requires live
+  # execution/validation whenever a change alters `LeanIntentCLI/`, `scripts/lean-intent.sh`,
+  # `plugin.json`, or `skills/`, and `no-go`/`inconclusive` verdicts still park.
   no_surface: proceed
   # Deterministic fast-path for pure worked-example proofs and plain Markdown docs: skips the LLM
   # Verify analyzer turn once `commands.test` passes cleanly and every changed file is a canonical
   # 100644 regular file matching `allow_paths` (preserving `test.tests_as_evidence` listing checks).
-  # Core library modules (`LeanIntent/**`), check/audit scripts (`tools/**`), and build/CI/config
-  # files stay outside `allow_paths` and continue running full LLM Verify.
+  # Core library modules (`LeanIntent/**`), turnkey CLI/launcher (`LeanIntentCLI/**`, `scripts/**`),
+  # root plugin files (`plugin.json`, `skills/**`, `assets/**`), check/audit scripts (`tools/**`),
+  # and build/CI/config files stay strictly outside `allow_paths` and continue running full LLM
+  # Verify.
   no_surface_fast_path:
     mode: exhaustive-deterministic
     allow_paths:
@@ -281,7 +302,7 @@ test:
       - "README.md"
       - "SPEC.md"
       - "CONTRIBUTING.md"
-    require_reason: "commands.test (`lean --run tools/check.lean` and empty `lean --run tools/check.lean --tests`) exhaustively checks `LeanIntentExamples/` (`LEAN-BUILD` with `--wfail`, `LEAN-MODULE`, `IMPORTS`, `AXIOMS`, `PROCESS`, `CODES`, `NO-COMMENTS`, out-of-tree `REGULA`, `LOADED`, `READERS`, and `--tests`), and the allowlisted Markdown docs have no runtime execution surface; `LeanIntent/**` and `tools/**` stay outside `allow_paths`."
+    require_reason: "commands.test (`lean --run tools/check.lean` and empty `lean --run tools/check.lean --tests`) exhaustively checks `LeanIntentExamples/` (`LAKE-CONFIG`, `LEAN-BUILD` with `--wfail`, `LEAN-MODULE`, `IMPORTS`, `AXIOMS`, `PROCESS`, `CODES`, `NO-COMMENTS`, out-of-tree `REGULA`, `LOADED`, `READERS`, and `--tests`), and the allowlisted Markdown docs have no runtime execution surface; `LeanIntent/**`, `LeanIntentCLI/**`, `scripts/**`, `plugin.json`, `skills/**`, and `tools/**` stay strictly outside `allow_paths` on full LLM Verify."
   # lean-intent adds no tests, and this makes the pipeline hold every change to that. no-mistakes
   # runs the listing in a fresh checkout of a change's head and of its base, whose Git index holds
   # exactly that commit's files. Where the index lists no Lean file, the checkout holds no test,
@@ -320,9 +341,10 @@ test:
 # `heavy_steps` and `build_outputs` only from the copy of this file on the default branch.
 
 # The Test step runs this command first, in the run's own checkout of the change it validates, and
-# parks when it exits with any status but 0. It runs every check the repository has, never a part
-# chosen by what a change seems to touch: tools/check.lean, and then its listing of tests, which
-# must print nothing. The command ends with the status of the first of the two that fails, cannot
+# parks when it exits with any status but 0. It runs every Lean check the repository has, never a
+# part chosen by what a change seems to touch: tools/check.lean, and then its listing of tests,
+# which must print nothing (live CLI/launcher and plugin checks are governed by `test.instructions`
+# above). The command ends with the status of the first of the two that fails, cannot
 # start (`admit` exits 125 on usage or admission refusal, 126 when unexecutable, or 127 when not
 # found), is killed or reaches its wall-clock limit (124 from `admit --timeout`, or a direct step
 # timeout failure if `heavy_steps.test.timeout` expires, from the paragraph on time above), a status
@@ -422,11 +444,19 @@ build_outputs:
 # `#` headings, which no-mistakes requires, with their text and order, in each description it
 # drafts from the template; on later runs it keeps the text an author wrote before and after its
 # generated appendix and refreshes only the appendix, so a re-push after a rebase or a conflict
-# repair no longer drops what an author wrote. no-mistakes honours `pr.template` only from the copy
-# of this file on the default branch and reads the template's bytes from the default branch too,
-# so a change to either governs the runs that follow its merge. A pull request whose description
-# still carries evidence no-mistakes generated before this setting has to be reconciled by hand
-# before a run can adopt it ("Author-preserving regeneration" in no-mistakes' repo-config
-# reference).
+# repair no longer drops what an author wrote. Because a templated description is never truncated
+# (if the narrative, closing references, and appendix exceed GitHub's 65,536-character limit, the
+# PR step redrafts, spills parts to linked comments, or parks at `pr-body-over-budget`),
+# `pr.appendix: minimal` keeps the generated appendix to `## Intent` (with `pr.publish_intent`
+# kept at its default `true`), closing issue references, a one-line risk summary, and the
+# head-bound pipeline attestation, omitting full verification logs and pipeline round history so
+# substantial narratives fit cleanly on the first draft (matching sibling Lean repositories
+# `regula`, `lean-no-comments`, and `hard-to-vary`). no-mistakes honours `pr.template` and
+# `pr.appendix` only from the copy of this file on the default branch and reads the template's
+# bytes from the default branch too, so a change to any of them governs the runs that follow its
+# merge. A pull request whose description still carries evidence no-mistakes generated before
+# `pr.template` was enabled has to be reconciled by hand before a run can adopt it
+# ("Author-preserving regeneration" in no-mistakes' repo-config reference).
 pr:
   template: .github/pull_request_template.md
+  appendix: minimal
