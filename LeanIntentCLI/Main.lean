@@ -1,5 +1,6 @@
 module
 
+import Lake.DSL
 import Lake.Load.Package
 import LeanIntent.CodeAudit
 import LeanIntent.Execution.Lake

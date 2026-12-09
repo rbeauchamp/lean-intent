@@ -2128,7 +2128,9 @@ def checkToolLoads (libDir : System.FilePath) : IO (Array Rejection) := do
 
 def allowedUnusedImports : List (Name × Import) :=
   [(`LeanIntent.Print,
-    { module := `LeanIntent.Print.Canon, isExported := true, isMeta := false, importAll := false })]
+    { module := `LeanIntent.Print.Canon, isExported := true, isMeta := false, importAll := false }),
+   (`LeanIntentCLI.Main,
+    { module := `Lake.DSL, isExported := false, isMeta := false, importAll := false })]
 
 def importSubsumes (a b : Import) : Bool :=
   a.module == b.module && a.isMeta == b.isMeta &&
