@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "lean-intent",
+  "displayName": "Lean Intent",
+  "version": "0.5.0",
+  "description": "Intent-first specification and verification framework for Lean 4: capture owner intent, prove adequacy, compare blind formalizations, record confirmation, and verify implementation and execution links.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Capture and settle the intent for a new Lean 4 deliverable before writing code",
+    "Initialize an isolated specification package with scripts/lean-intent.sh init --isolated",
+    "Verify deliverables, confirmations, required theorems, and execution reachability with scripts/lean-intent.sh check"
+  ],
+  "author": {
+    "name": "Richard Beauchamp",
+    "url": "https://github.com/rbeauchamp"
+  },
+  "homepage": "https://github.com/rbeauchamp/lean-intent",
+  "repository": "https://github.com/rbeauchamp/lean-intent",
+  "license": "MIT",
+  "keywords": [
+    "formal-verification",
+    "lean4",
+    "intent-first",
+    "specification",
+    "lean-intent"
+  ]
+}

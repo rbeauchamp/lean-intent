@@ -7,10 +7,12 @@
 /.github/ @rbeauchamp
 /.no-mistakes.yaml @rbeauchamp
 /.no-comments.json @rbeauchamp
+/plugin.json @rbeauchamp
 
-# Core formal verification library and repository governance/instructions.
+# Core formal verification library, thin CLI, launcher, and repository governance.
 /LeanIntent/ @rbeauchamp
-/AGENTS.md @rbeauchamp
+/LeanIntentCLI/ @rbeauchamp
+/scripts/ @rbeauchamp
 /SECURITY.md @rbeauchamp
 /CONTRIBUTING.md @rbeauchamp
 /CODE_OF_CONDUCT.md @rbeauchamp

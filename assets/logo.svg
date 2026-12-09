@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Lean Intent logo">
+  <title>Lean Intent</title>
+  <rect width="128" height="128" rx="24" fill="#0f172a"/>
+  <rect x="20" y="22" width="38" height="84" rx="8" fill="none" stroke="#38bdf8" stroke-width="5"/>
+  <rect x="70" y="22" width="38" height="84" rx="8" fill="none" stroke="#f8fafc" stroke-width="4.5"/>
+  <path d="M31 64 L37 70 L49 56" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M81 64 L87 70 L99 56" fill="none" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="58" y1="64" x2="70" y2="64" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round"/>
+</svg>

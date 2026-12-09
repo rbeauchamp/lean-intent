@@ -43,10 +43,21 @@ def trackedLeanFiles : IO (Array String) := do
   let out ← git #["ls-files", "-z", "--", "*.lean"]
   return ((out.splitOn "\x00").filter (· ≠ "")).toArray
 
+def cliLibName : Name := `LeanIntentCLI
+
+def cliExeName : Name := `«lean-intent»
+
+def cliExeRoot : Name := `LeanIntentCLI.Main
+
 def isToolFile (file : String) : Bool := file.startsWith "tools/"
 
+def isCliFile (file : String) : Bool := file.startsWith "LeanIntentCLI/"
+
 def libraryFiles : IO (Array String) :=
-  return (← trackedLeanFiles).filter (!isToolFile ·)
+  return (← trackedLeanFiles).filter fun f => !isToolFile f && !isCliFile f
+
+def cliFiles : IO (Array String) :=
+  return (← trackedLeanFiles).filter isCliFile
 
 def toolFiles : IO (Array String) :=
   return (← trackedLeanFiles).filter isToolFile
@@ -93,7 +104,7 @@ partial def leanOptionExtraKeys (pref : Name) (t : Lake.Toml.Table) : Array Stri
   return extra
 
 def configExtraKeys (t : Lake.Toml.Table) : Array String := Id.run do
-  let mut extra := extraKeys "" [`name, `defaultTargets, `leanOptions, `lean_lib] t
+  let mut extra := extraKeys "" [`name, `defaultTargets, `leanOptions, `lean_lib, `lean_exe] t
   for (k, v) in t.items do
     if k == `leanOptions then
       match v with
@@ -107,6 +118,15 @@ def configExtraKeys (t : Lake.Toml.Table) : Array String := Id.run do
           | .table _ t => extra := extra ++ extraKeys "lean_lib." [`name, `roots, `globs] t
           | _ => extra := extra.push "lean_lib, an entry of which is not a table"
       | _ => extra := extra.push "lean_lib, which is not an array of tables"
+    else if k == `lean_exe then
+      match v with
+      | .array _ vs =>
+        for target in vs do
+          match target with
+          | .table _ t =>
+            extra := extra ++ extraKeys "lean_exe." [`name, `root, `supportInterpreter] t
+          | _ => extra := extra.push "lean_exe, an entry of which is not a table"
+      | _ => extra := extra.push "lean_exe, which is not an array of tables"
   return extra
 
 def checkConfig : IO (Array Rejection) := do
@@ -130,33 +150,62 @@ def hasDuplicateNames (xs : Array Name) : Bool := Id.run do
     seen := seen.insert x
   return false
 
-def checkModules (pkg : Lake.Package) (files : Array String) (mods : Array Name) :
+def checkModules (pkg : Lake.Package) (libFiles : Array String) (libMods : Array Name)
+    (cliFiles : Array String) (cliMods : Array Name) :
     IO (Array Rejection) := do
   let reject (message : String) : Rejection := { rule := "LEAN-BUILD", message }
   let mut errs : Array Rejection := #[]
-  if hasDuplicateNames mods then
-    errs := errs.push (reject "Git's index maps multiple tracked library files to the same module name")
+  if hasDuplicateNames (libMods ++ cliMods) then
+    errs := errs.push (reject "Git's index maps multiple tracked Lean files to the same module name")
   let mut selected : Array Name := #[]
+  let mut cliSelected : Array Name := #[]
+  let mut hasCliLib := false
   for lib in pkg.leanLibs do
-    let libMods := (← lib.getModuleArray).map (·.name)
-    if libMods.isEmpty then
+    let libMods' := (← lib.getModuleArray).map (·.name)
+    if libMods'.isEmpty then
       errs := errs.push (reject s!"the library target {lib.name} selects no module")
-    unless pkg.defaultTargets.contains lib.name do
-      errs := errs.push (reject s!"the library target {lib.name} is omitted from lakefile.toml defaultTargets")
-    selected := selected ++ libMods
+    if lib.name == cliLibName then
+      hasCliLib := true
+      if pkg.defaultTargets.contains lib.name then
+        errs := errs.push (reject s!"CLI library target {lib.name} must not appear in lakefile.toml defaultTargets")
+      cliSelected := cliSelected ++ libMods'
+    else
+      unless pkg.defaultTargets.contains lib.name do
+        errs := errs.push (reject s!"the library target {lib.name} is omitted from lakefile.toml defaultTargets")
+      selected := selected ++ libMods'
+  unless hasCliLib do
+    errs := errs.push (reject s!"lakefile.toml omits the CLI library target {cliLibName}")
+  if cliFiles.isEmpty then
+    errs := errs.push (reject "Git's index lists no Lean file under LeanIntentCLI/")
   if hasDuplicateNames pkg.defaultTargets then
     errs := errs.push (reject "lakefile.toml defaultTargets contains duplicate targets")
   for t in pkg.defaultTargets do
-    unless pkg.leanLibs.any (·.name == t) do
-      errs := errs.push (reject s!"lakefile.toml defaultTargets names {t}, which is not a library target")
-  if hasDuplicateNames selected then
+    unless pkg.leanLibs.any (fun l => l.name == t && l.name != cliLibName) do
+      errs := errs.push (reject s!"lakefile.toml defaultTargets names {t}, which is not a pure library target")
+  if hasDuplicateNames (selected ++ cliSelected) then
     errs := errs.push (reject "lakefile.toml library targets select duplicate modules")
-  for (f, m) in files.zip mods do
+  for (f, m) in libFiles.zip libMods do
     unless selected.contains m do
-      errs := errs.push (reject s!"{f}, a library file Git's index lists, is the module {m}, which no library target selects, so a build of the targets does not build it")
+      errs := errs.push (reject s!"{f}, a library file Git's index lists, is the module {m}, which no pure library target selects, so a build of the targets does not build it")
   for m in selected do
-    unless mods.contains m do
-      errs := errs.push (reject s!"a library target selects the module {m}, whose file Git's index does not list, so these rules do not build or audit it")
+    unless libMods.contains m do
+      errs := errs.push (reject s!"a pure library target selects the module {m}, whose file Git's index does not list, so these rules do not build or audit it")
+  for (f, m) in cliFiles.zip cliMods do
+    unless cliSelected.contains m do
+      errs := errs.push (reject s!"{f}, a CLI file Git's index lists, is the module {m}, which {cliLibName} does not select")
+  for m in cliSelected do
+    unless cliMods.contains m do
+      errs := errs.push (reject s!"{cliLibName} selects the module {m}, whose file Git's index does not list under LeanIntentCLI/")
+  let exes := pkg.targetDecls.filterMap fun t =>
+    t.leanExeConfig?.map fun cfg => (t.name, cfg.root, cfg.supportInterpreter)
+  match exes.toList with
+  | [(name, root, supportInterp)] =>
+    unless name == cliExeName && root == cliExeRoot && supportInterp do
+      errs := errs.push { rule := "LAKE-CONFIG", message :=
+        s!"lakefile.toml lean_exe must be only {cliExeName} with root {cliExeRoot} and supportInterpreter = true" }
+  | _ =>
+    errs := errs.push { rule := "LAKE-CONFIG", message :=
+      s!"lakefile.toml must declare exactly one lean_exe ({cliExeName}), found {exes.size}" }
   return errs
 
 def readHeaders (files : Array String) : IO (Array Elab.HeaderSyntax) :=
@@ -177,10 +226,14 @@ def checkModuleFiles (files : Array String) (headers : Array Elab.HeaderSyntax) 
 
 def build (files : Array String) : IO (Array Rejection) := do
   let (code, out) ← run "lake" (#["build", "--wfail"] ++ files)
-  if code == 0 then
+  unless code == 0 do
+    return #[{ rule := "LEAN-BUILD", message :=
+      s!"lake build --wfail of the repository's Lean files failed; a file that is not a module of the workspace is an unknown target:\n{out}" }]
+  let (exeCode, exeOut) ← run "lake" #["build", "--wfail", cliExeName.toString]
+  if exeCode == 0 then
     return #[]
   return #[{ rule := "LEAN-BUILD", message :=
-    s!"lake build --wfail of the library's Lean files failed; a file that is not a module of the workspace is an unknown target:\n{out}" }]
+    s!"lake build --wfail {cliExeName} failed:\n{exeOut}" }]
 
 def checkCodes (libDir : System.FilePath) (mods : Array Name) : IO (Array Rejection) := do
   let args := #["--run", "tools/codes.lean"] ++ mods.map (·.toString)
@@ -198,14 +251,23 @@ def checkCodes (libDir : System.FilePath) (mods : Array Name) : IO (Array Reject
 def axiomsOf (env : Environment) (c : Name) : IO (Array Name) :=
   (collectAxioms c : CoreM (Array Name)).toIO' { fileName := "<check>", fileMap := default } { env }
 
+def isLakeRuntimeAxiom (env : Environment) (a : Name) : Bool :=
+  match env.getModuleIdxFor? a with
+  | some idx =>
+    match env.header.moduleNames[idx.toNat]? with
+    | some m => m.getRoot == `Lake
+    | none => false
+  | none => false
+
 def auditConstant (env : Environment) (mod : Name) (c : Name) (ci : ConstantInfo) :
     IO (Array Rejection) := do
   let mut errs : Array Rejection := #[]
   let reject (what : String) : Rejection := { rule := "AXIOMS", message := s!"{mod}: {c} {what}" }
   if ci matches .axiomInfo _ then
     errs := errs.push (reject "is an axiom declared by a library module")
+  let allowLake := mod == cliExeRoot && !(ci matches .thmInfo _)
   for a in ← axiomsOf env c do
-    unless allowedAxioms.contains a do
+    unless allowedAxioms.contains a || (allowLake && isLakeRuntimeAxiom env a) do
       errs := errs.push (reject s!"rests on the axiom {a}")
   return errs
 
@@ -2066,7 +2128,9 @@ def checkToolLoads (libDir : System.FilePath) : IO (Array Rejection) := do
 
 def allowedUnusedImports : List (Name × Import) :=
   [(`LeanIntent.Print,
-    { module := `LeanIntent.Print.Canon, isExported := true, isMeta := false, importAll := false })]
+    { module := `LeanIntent.Print.Canon, isExported := true, isMeta := false, importAll := false }),
+   (`LeanIntentCLI.Main,
+    { module := `Lake.DSL, isExported := false, isMeta := false, importAll := false })]
 
 def importSubsumes (a b : Import) : Bool :=
   a.module == b.module && a.isMeta == b.isMeta &&
@@ -2680,21 +2744,25 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   let files ← libraryFiles
   if files.isEmpty then
     return #[{ rule := "LEAN-BUILD", message := "Git's index lists no Lean file of the library" }]
+  let cli ← cliFiles
   let pkg ← loadConfig
   let mods ← moduleNames files
-  let selected ← checkModules pkg files mods
+  let cliMods ← moduleNames cli
+  let selected ← checkModules pkg files mods cli cliMods
   unless selected.isEmpty do
     return selected
+  let builtFiles := files ++ cli
+  let builtMods := mods ++ cliMods
   let allFiles ← trackedLeanFiles
   let allHeaders ← readHeaders allFiles
   let notModules := checkModuleFiles allFiles allHeaders
   unless notModules.isEmpty do
     return notModules
   let dupImports := checkDuplicateImports allFiles allHeaders
-  let built ← build files
+  let built ← build builtFiles
   unless built.isEmpty do
     return built
-  let missingOleans ← checkOleanFiles pkg.leanLibDir files mods
+  let missingOleans ← checkOleanFiles pkg.leanLibDir builtFiles builtMods
   unless missingOleans.isEmpty do
     return missingOleans ++ dupImports
   let codes ← checkCodes pkg.leanLibDir mods
@@ -2703,14 +2771,15 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   let toolLoads ← checkToolLoads pkg.leanLibDir
   initSearchPath (← findSysroot) [pkg.leanLibDir]
   enableInitializersExecution
-  let imps := (mods.map fun m => { module := m : Import }).push { module := `Std.Internal.UV.System }
+  let imps := (builtMods.map fun m => { module := m : Import }).push { module := `Std.Internal.UV.System }
   let env ← withImporting do
     let (_, s) ← importModulesCore imps (isExported := true) |>.run
     let s := s.markAllExported
     finalizeImport s imps {} (leakEnv := true) (loadExts := true) (isModule := true)
-  let importErrs := dupImports ++ checkImports env files mods allFiles allHeaders
+  let importErrs := dupImports ++ checkImports env builtFiles builtMods allFiles allHeaders
   let choices ← IO.ofExcept (importChoices env)
-  let idxs := mods.filterMap env.getModuleIdx?
+  let pureIdxs := mods.filterMap env.getModuleIdx?
+  let builtIdxs := builtMods.filterMap env.getModuleIdx?
   let mut errs : Array Rejection := #[]
   let mut audited := 0
   let mut compiled : Array Name := #[]
@@ -2719,8 +2788,7 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   let mut readers : Array Name := #[]
   for (c, ci) in env.constants.map₁.toList do
     if let some idx := env.getModuleIdxFor? c then
-      if idxs.contains idx then
-        audited := audited + 1
+      if builtIdxs.contains idx then
         let mod := env.header.modules[idx.toNat]!.module
         errs := errs ++ (← auditConstant env mod c ci)
         let (names, faults) := loadsOf choices ci
@@ -2729,21 +2797,23 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
         else
           for fault in faults do
             errs := errs.push { rule := "LOADED", message := s!"{mod}: {c} {fault}" }
-        if ci matches .defnInfo _ | .opaqueInfo _ then
-          let mut handed := false
-          for k in ci.type.getUsedConstants do
-            let (holds, known) := (holdsEnv env k).run holders
-            holders := known
-            if holds then
-              handed := true
-              break
-          if handed then
-            if written env c then
-              readers := readers.push c
-            if let some fault := readerFault env c ci then
-              errs := errs.push { rule := "READERS", message := s!"{mod}: {c} {fault}" }
-        if (IR.findEnvDecl env c).isSome then
-          compiled := compiled.push c
+        if pureIdxs.contains idx then
+          audited := audited + 1
+          if ci matches .defnInfo _ | .opaqueInfo _ then
+            let mut handed := false
+            for k in ci.type.getUsedConstants do
+              let (holds, known) := (holdsEnv env k).run holders
+              holders := known
+              if holds then
+                handed := true
+                break
+            if handed then
+              if written env c then
+                readers := readers.push c
+              if let some fault := readerFault env c ci then
+                errs := errs.push { rule := "READERS", message := s!"{mod}: {c} {fault}" }
+          if (IR.findEnvDecl env c).isSome then
+            compiled := compiled.push c
   if readers.isEmpty then
     errs := errs.push { rule := "READERS", message :=
       "no declaration a library file writes is seen to be handed an environment, though its readers are: the rule read nothing" }
