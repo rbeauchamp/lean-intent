@@ -8,7 +8,7 @@ Module: `LeanIntent/Settled.lean`, read and printed by `LeanIntent/Render/Text.l
 
 [The confirmation check](confirmation.md) checks what is recorded here against the owners' log, and against the revision each applies to. A project that does not run it has what it recorded and nothing more.
 
-The owner states and confirms a system's contract, and the agents decide what lies below it on the owner's behalf, as [the README](../README.md#the-owner-and-the-agents) sets out. So each thing a rendered record shows says who settled it:
+The owner states and confirms a system's contract, and the agents decide what lies below it on the owner's behalf, as [the specification](../SPEC.md#the-owner-and-the-agents) sets out. So each thing a rendered record shows says who settled it:
 
 | Recorded | Printed, opening with |
 |---|---|

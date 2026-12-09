@@ -38,7 +38,7 @@ The first goal is the method's "the precondition admits an input", so that a pai
 
 ## What is trusted
 
-Besides [what the README lists](../README.md#what-is-trusted) and [what the intent record trusts](intent-record.md#what-is-trusted):
+Besides [what the specification lists](../SPEC.md#what-is-trusted) and [what the intent record trusts](intent-record.md#what-is-trusted):
 
 - That a project's pairs of a property are stated over the inputs the property speaks of, and that its implementation class is the one the record means: `PairOf` and the class parameter make each statement say exactly what is proved, but not that it was the pair or class worth proving.
 - That a pair's precondition carries the guards the property places on its input: the first goal reads the precondition as stated, so a guard written inside the postcondition instead is not checked by it.
