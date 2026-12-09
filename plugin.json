@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "lean-intent",
   "displayName": "Lean Intent",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Intent-first specification and verification framework for Lean 4: capture owner intent, prove adequacy, compare blind formalizations, record confirmation, and verify implementation and execution links.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
