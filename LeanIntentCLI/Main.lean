@@ -49,15 +49,15 @@ def loadPackageAt (dir : System.FilePath) : IO Lake.Package := do
   let lakeEnv ← match ← (Lake.Env.compute lake lean elan?).toBaseIO with
     | .ok env => pure env
     | .error e => throw <| IO.userError e
-  let tomlPath := realDir / "lakefile.toml"
   let leanPath := realDir / "lakefile.lean"
+  let tomlPath := realDir / "lakefile.toml"
   let (relConfigFile, configLang?) ←
-    if ← tomlPath.pathExists then
-      pure ("lakefile.toml", some Lake.ConfigLang.toml)
-    else if ← leanPath.pathExists then
+    if ← leanPath.pathExists then
       pure ("lakefile.lean", some Lake.ConfigLang.lean)
+    else if ← tomlPath.pathExists then
+      pure ("lakefile.toml", some Lake.ConfigLang.toml)
     else
-      throw <| IO.userError s!"no lakefile.toml or lakefile.lean found in {realDir}"
+      throw <| IO.userError s!"no lakefile.lean or lakefile.toml found in {realDir}"
   let some pkg ← (Lake.loadPackage {
     lakeEnv, wsDir := realDir, relConfigFile, configLang?
   }).toBaseIO
@@ -162,27 +162,10 @@ def implDeclsOfModules (env : Environment) (implModules : List Name) : CoreM (Li
       throwError "no implementation declarations found in excluded module {modName}"
   return acc.reverse
 
-def hasCodeAuditTarget (ci : ConstantInfo) : Bool :=
-  let consts := ci.type.getUsedConstants
-  consts.contains ``LeanIntent.Verdicts ||
-    consts.contains ``LeanIntent.WitnessVerdicts ||
-    consts.contains ``LeanIntent.MachineVerdicts ||
-    consts.contains ``LeanIntent.MachineWitnessVerdicts ||
-    consts.contains ``LeanIntent.HasCode ||
-    consts.contains ``LeanIntent.ExactCode ||
-    consts.contains ``LeanIntent.Covered ||
-    consts.contains ``LeanIntent.CoveredMachine
-
-def collectBuiltCodeAuditTargets (env : Environment) (built : Array Name) : List Name := Id.run do
-  let mut targets : List Name := []
-  for modName in built do
-    if let some modIdx := env.getModuleIdx? modName then
-      if let some modData := env.header.moduleData[modIdx.toNat]? then
-        for ci in modData.constants do
-          let userName := privateToUserName ci.name
-          if !userName.isInternal && hasCodeAuditTarget ci then
-            targets := ci.name :: targets
-  return targets.reverse
+def collectBuiltCodeAuditRoots (env : Environment) (built : Array Name) : List Name :=
+  let idxs := built.filterMap env.getModuleIdx?
+  env.constants.map₁.toList.filterMap fun (c, _) =>
+    (env.getModuleIdxFor? c).bind fun i => if idxs.contains i then some c else none
 
 def auditBuiltAxioms (built : Array Name) : CoreM (Nat × Array String) := do
   let env ← getEnv
@@ -196,44 +179,67 @@ def auditBuiltAxioms (built : Array Name) : CoreM (Nat × Array String) := do
       | errs := errs.push s!"missing moduleData for {modName}"
         continue
     for ci in modData.constants do
-      match ci with
-      | .defnInfo _ | .thmInfo _ =>
-        checked := checked + 1
-        let axioms ← collectAxioms ci.name
-        for ax in axioms do
-          unless allowedAxioms.contains ax do
-            errs := errs.push s!"{modName}: {ci.name} depends on disallowed axiom {ax}"
-      | .axiomInfo _ =>
+      checked := checked + 1
+      if ci matches .axiomInfo _ then
         errs := errs.push s!"{modName}: disallowed axiom declaration {ci.name}"
-      | _ => pure ()
+      let axioms ← collectAxioms ci.name
+      for ax in axioms do
+        unless allowedAxioms.contains ax do
+          errs := errs.push s!"{modName}: {ci.name} depends on disallowed axiom {ax}"
   return (checked, errs)
 
 def stripTrailingSlashes (raw : String) : String :=
   let chars := (raw.toList.reverse.dropWhile (· == '/')).reverse
   if chars.isEmpty && !raw.isEmpty then "/" else String.ofList chars
 
+def dirPrefixesOf (raw : String) : Except String (List System.FilePath) := do
+  if raw.isEmpty then
+    throw "path is empty"
+  if raw.contains '\x00' then
+    throw "path contains NUL byte"
+  if raw.startsWith "//" then
+    throw "path starts with '//'"
+  let cleaned := stripTrailingSlashes raw
+  let isAbs := cleaned.startsWith "/"
+  let segs := (cleaned.splitOn "/").filter (· ≠ "")
+  match segs with
+  | [] =>
+    if isAbs then return [System.FilePath.mk "/"]
+    else throw "path has no components"
+  | first :: rest =>
+    let p0 := if isAbs then "/" ++ first else first
+    let rec go (acc : List System.FilePath) (cur : String) : List String → List System.FilePath
+      | [] => (System.FilePath.mk cur :: acc).reverse
+      | seg :: tl => go (System.FilePath.mk cur :: acc) (cur ++ "/" ++ seg) tl
+    return go [] p0 rest
+
 def checkDirNotSymlink (dir : System.FilePath) : IO (Option String) := do
-  let info? ← try some <$> dir.symlinkMetadata catch _ => pure none
+  let info? ← try
+    some <$> dir.symlinkMetadata
+  catch
+    | .noFileOrDirectory .. => pure none
+    | e => return some s!"cannot inspect {dir}: {e}"
   match info? with
   | none => return none
   | some info =>
     if info.type == .dir then return none
     else return some s!"{dir} exists and is not a regular directory (refusing to traverse symlink or file)"
 
-def checkInitDirs (targetDir specDir : System.FilePath) : IO (Option String) := do
-  if targetDir.isRelative then
-    let mut acc : System.FilePath := System.FilePath.mk ""
-    for comp in targetDir.components do
-      acc := if acc.toString.isEmpty then System.FilePath.mk comp else acc / comp
-      if let some err ← checkDirNotSymlink acc then
-        return some err
-  else
-    if let some err ← checkDirNotSymlink targetDir then
+def checkInitDirs (rawTarget : String) (specDir : System.FilePath) : IO (Option String) := do
+  let prefixes ← match dirPrefixesOf rawTarget with
+    | .ok ps => pure ps
+    | .error e => return some s!"invalid directory {rawTarget.quote}: {e}"
+  for p in prefixes do
+    if let some err ← checkDirNotSymlink p then
       return some err
   checkDirNotSymlink specDir
 
 def checkInitFile (p : System.FilePath) (force : Bool) : IO (Option String) := do
-  let info? ← try some <$> p.symlinkMetadata catch _ => pure none
+  let info? ← try
+    some <$> p.symlinkMetadata
+  catch
+    | .noFileOrDirectory .. => pure none
+    | e => return some s!"cannot inspect {p}: {e}"
   match info? with
   | none => return none
   | some info =>
@@ -245,12 +251,13 @@ def checkInitFile (p : System.FilePath) (force : Bool) : IO (Option String) := d
       return none
 
 def runInit (opts : InitOpts) : IO UInt32 := do
-  let targetDir : System.FilePath :=
+  let rawTarget : String :=
     match opts.dir? with
-    | some d => System.FilePath.mk (stripTrailingSlashes d)
-    | none => if opts.isolated then System.FilePath.mk "specification" else System.FilePath.mk "."
+    | some d => d
+    | none => if opts.isolated then "specification" else "."
+  let targetDir : System.FilePath := System.FilePath.mk (stripTrailingSlashes rawTarget)
   let specDir := targetDir / opts.specLib
-  if let some err ← checkInitDirs targetDir specDir then
+  if let some err ← checkInitDirs rawTarget specDir then
     IO.eprintln s!"init refused: {err}"
     return 1
   let starterPath := specDir / "Starter.lean"
@@ -259,7 +266,7 @@ def runInit (opts : InitOpts) : IO UInt32 := do
       if targetDir == System.FilePath.mk "." then System.FilePath.mk ".."
       else targetDir.parent.getD (System.FilePath.mk ".")
     let parentPkg? ←
-      if ← (parentDir / "lakefile.toml").pathExists then
+      if (← (parentDir / "lakefile.lean").pathExists) || (← (parentDir / "lakefile.toml").pathExists) then
         try
           let pkg ← loadPackageAt parentDir
           pure (some pkg.baseName.toString)
@@ -322,7 +329,8 @@ unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
   let env ← importModules imps {} (loadExts := true) (level := .private)
   let exesPkg := parentPkg?.getD specPkg
   let exes := Execution.lakeExecutables exesPkg
-  let ctx : Core.Context := { fileName := "<lean-intent-check>", fileMap := default }
+  let ctx : Core.Context :=
+    { fileName := "<lean-intent-check>", fileMap := default, initHeartbeats := ← IO.getNumHeartbeats }
   let transport := runExecutableChild sysroot searchPath
   let ((findings, delivCount, confCount, implCount, awaitCount, reqCount, auditCount, execCount, axCount), _) ←
     (Meta.MetaM.run' (do
@@ -337,12 +345,22 @@ unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
             Cone.requireIndependent recName excluded
           catch err =>
             allFindings := allFindings.push s!"[CONE] {← err.toMessageData.toString}"
-      let auditTargets := collectBuiltCodeAuditTargets (← getEnv) built
-      for tgt in auditTargets do
-        try
-          CodeAudit.requireCodes tgt
-        catch err =>
-          allFindings := allFindings.push s!"[CODES] {← err.toMessageData.toString}"
+      let auditCount ←
+        if ((← getEnv).getModuleIdxFor? ``LeanIntent.Ty.Stands).isSome then
+          match collectBuiltCodeAuditRoots (← getEnv) built with
+          | [] =>
+            allFindings := allFindings.push "[CODES] the built modules declare no constant to audit"
+            pure 0
+          | first :: rest =>
+            try
+              let outcome ← CodeAudit.audit first rest
+              for line in CodeAudit.report outcome do
+                allFindings := allFindings.push s!"[CODES] {line}"
+            catch err =>
+              allFindings := allFindings.push s!"[CODES] {← err.toMessageData.toString}"
+            pure (rest.length + 1)
+        else
+          pure 0
       let confirmed ← Confirmation.Read.check built
       for f in confirmed.findings do
         allFindings := allFindings.push s!"[CONFIRMATION] {formatConfirmationFinding f}"
@@ -369,7 +387,7 @@ unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
       for e in axErrs do
         allFindings := allFindings.push s!"[AXIOMS] {e}"
       pure (allFindings, delivs.size, confirmed.counted.length, implemented.implementations.length,
-        implemented.awaiting.length, required.theorems.length, auditTargets.length,
+        implemented.awaiting.length, required.theorems.length, auditCount,
         executed.reached.length, axCount)
       : Meta.MetaM (Array String × Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat))).toIO ctx { env }
   if findings.isEmpty then
