@@ -137,23 +137,30 @@ def runExecutableChild (sysroot : System.FilePath) (searchPath : System.SearchPa
     throw <| IO.userError (if detail.isEmpty then stdout.trimAscii.toString else detail)
   return stdout
 
+def hasDeclRange (env : Environment) (c : Name) : Bool :=
+  (declRangeExt.find? (level := .exported) env c).isSome ||
+    (declRangeExt.find? (level := .server) env c).isSome ||
+    (declRangeExt.find? (level := .private) env c).isSome
+
 def isInductiveAux (env : Environment) (ci : ConstantInfo) : Bool :=
-  if isAuxRecursor env ci.name || isNoConfusion env ci.name then
+  if hasDeclRange env ci.name then
+    false
+  else if isAuxRecursor env ci.name || isNoConfusion env ci.name then
     true
   else
     match ci.name with
     | .str parent last =>
       match env.find? parent with
       | some (.inductInfo _) =>
-        last == "noConfusionType" || last == "ctorIdx" || last == "ctorElimType" ||
-          last == "below" || last == "ibelow" || last == "brecOn" || last == "binductionOn"
+        last == "noConfusionType" || last == "ctorIdx" || last == "ctorElimType"
       | some (.ctorInfo _) =>
         (ci matches .thmInfo _) &&
           (last == "inj" || last == "injEq" || last == "sizeOf_spec")
       | _ =>
         match parent with
         | .str ind "brecOn" =>
-          (env.find? ind matches some (.inductInfo _)) &&
+          isAuxRecursor env parent &&
+            (env.find? ind matches some (.inductInfo _)) &&
             (last == "go" || last == "eq")
         | _ => false
     | _ => false
@@ -170,7 +177,8 @@ def implDeclsOfModules (env : Environment) (implModules : List Name) : CoreM (Li
       match ci with
       | .defnInfo _ | .thmInfo _ | .opaqueInfo _ | .axiomInfo _ =>
         let userName := privateToUserName ci.name
-        if env.isProjectionFn ci.name || userName.isInternalDetail ||
+        if env.isProjectionFn ci.name ||
+            (!hasDeclRange env ci.name && userName.isInternalDetail) ||
             isInductiveAux env ci then
           pure ()
         else
