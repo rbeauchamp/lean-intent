@@ -9,7 +9,7 @@ namespace LeanIntentCLI
 
 open LeanIntent
 
-@[expose] def cliVersion : String := "0.5.0"
+@[expose] def cliVersion : String := "0.6.0"
 
 @[expose] def defaultToolchain : String := "leanprover/lean4:v4.36.0"
 
