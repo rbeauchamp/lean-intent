@@ -15,4 +15,4 @@ A proof that an implementation meets the record binds the code a project runs on
 
 ## What is trusted
 
-The refinement link adds nothing to [what the README lists](../README.md#what-is-trusted).
+The refinement link adds nothing to [what the specification lists](../SPEC.md#what-is-trusted).

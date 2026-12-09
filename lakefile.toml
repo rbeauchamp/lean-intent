@@ -25,3 +25,13 @@ globs = ["LeanIntent.+"]
 [[lean_lib]]
 name = "LeanIntentExamples"
 globs = ["LeanIntentExamples.+"]
+
+# Thin turnkey CLI kept strictly outside defaultTargets and the pure LeanIntent PROCESS boundary.
+[[lean_lib]]
+name = "LeanIntentCLI"
+globs = ["LeanIntentCLI.+"]
+
+[[lean_exe]]
+name = "lean-intent"
+root = "LeanIntentCLI.Main"
+supportInterpreter = true

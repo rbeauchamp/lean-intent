@@ -28,11 +28,13 @@ Accepted
 
 - `checkProcess` exempts `Lean.manualRoot`, which reads `LEAN_MANUAL_ROOT` at startup solely to format Lean manual URLs in logged errors and docstrings (`Lean/DocString/Links.lean`, `Lean/Log.lean`), pulled in transitively through `Lean.logAt`. No library text prints those manual URLs.
 
-### Lake boundary (`LeanIntent/Execution/Lake.lean`)
+### Lake boundary (`LeanIntent/Execution/Lake.lean`) and thin CLI separation (`LeanIntentCLI/`)
 
 - `LeanIntent.Execution.lakeExecutables` consumes an already-loaded `Lake.Package` rather than invoking Lake or spawning a subprocess, reading `[[lean_exe]]` targets from Lake's own package structure (covering both `lakefile.toml` and `lakefile.lean`) while remaining compliant with `PROCESS`.
+- Per owner decision (2026-12-08), the turnkey `lean-intent` CLI (`LeanIntentCLI/` and `[[lean_exe]] name = "lean-intent"`, with POSIX launcher `scripts/lean-intent.sh`) lives strictly outside `defaultTargets` and outside `PROCESS` so it can load user Lake workspaces, run `lake query` / `lake env printenv` / `lean --print-prefix`, and spawn its `--internal-worker-executable` subprocess (`IO.Process.spawn`) for bounded-memory `Execution.Read` isolation. `tools/check.lean` enforces that `LeanIntentCLI` never enters `defaultTargets` and that `PROCESS` remains 100% fail-closed across all pure library modules (`LeanIntent/` and `LeanIntentExamples/`) with zero new exemptions.
 
 ## Trusted base and consequences
 
 - `PROCESS` follows calls by name in Lean IR; it cannot observe closures invoked indirectly through mutable references (such as Lean's elaborator tables) or project code executed while elaborating a term.
 - Exempting `Lean.manualRoot` is a TCB assumption that no library output exposes `LEAN_MANUAL_ROOT`.
+- Invoking the turnkey `lean-intent` CLI (`LeanIntentCLI/` / `scripts/lean-intent.sh`) trusts that CLI wrapper outside `PROCESS`; downstream projects importing only `LeanIntent.*` never depend on `LeanIntentCLI` and retain the full pure-library `PROCESS` guarantee.

@@ -1,5 +1,5 @@
 # Configuration of the no-mistakes pipeline that a change to lean-intent passes through on the
-# owner's machine. A cloud session cannot run it: AGENTS.md says what one has done in its place.
+# owner's machine. A cloud session cannot run it: CONTRIBUTING.md says what one has done in its place.
 #
 # `test` is no-mistakes' fixed name for one of its steps and for the key below; lean-intent itself
 # has no tests. Every claim the library makes about itself is a theorem Lean's kernel checks, and
@@ -279,6 +279,7 @@ test:
       - "LeanIntentExamples/**/*.lean"
       - "docs/**/*.md"
       - "README.md"
+      - "SPEC.md"
       - "CONTRIBUTING.md"
     require_reason: "commands.test (`lean --run tools/check.lean` and empty `lean --run tools/check.lean --tests`) exhaustively checks `LeanIntentExamples/` (`LEAN-BUILD` with `--wfail`, `LEAN-MODULE`, `IMPORTS`, `AXIOMS`, `PROCESS`, `CODES`, `NO-COMMENTS`, out-of-tree `REGULA`, `LOADED`, `READERS`, and `--tests`), and the allowlisted Markdown docs have no runtime execution surface; `LeanIntent/**` and `tools/**` stay outside `allow_paths`."
   # lean-intent adds no tests, and this makes the pipeline hold every change to that. no-mistakes
