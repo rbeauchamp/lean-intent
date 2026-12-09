@@ -75,21 +75,4 @@ open LeanIntent
 @[expose] def formatRequiredFinding (f : Required.Finding) : String :=
   f.message
 
-@[expose] def hasMatchComponent : Lean.Name → Bool
-  | .anonymous => false
-  | .str parent s => s.startsWith "match_" || hasMatchComponent parent
-  | .num parent _ => hasMatchComponent parent
-
-@[expose] def isExcludedImplName (userName : Lean.Name) : Bool :=
-  hasMatchComponent userName ||
-  match userName with
-  | .str _ last =>
-      last == "mk" || last == "inj" || last == "injEq" ||
-      last == "rec" || last == "recOn" || last == "casesOn" ||
-      last == "noConfusion" || last == "noConfusionType" ||
-      last == "sizeOf_spec" || last == "elim" ||
-      last == "below" || last == "ibelow" ||
-      last == "brecOn" || last == "binductionOn"
-  | _ => false
-
 end LeanIntentCLI

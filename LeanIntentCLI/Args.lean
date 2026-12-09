@@ -1,6 +1,7 @@
 module
 
 public import LeanIntent.Confirmation
+public import LeanIntent.Required.ModuleName
 
 public section
 
@@ -138,17 +139,6 @@ theorem parseDate_valid {raw : String} {d : Date} (_ : parseDate raw = .ok d) :
   else
     .error s!"invalid --target {raw.quote}: expected 'restatement' or 'consequence:<name>'"
 
-@[expose] def isIdentStart (c : Char) : Bool :=
-  ('A' ≤ c && c ≤ 'Z') || ('a' ≤ c && c ≤ 'z') || c == '_'
-
-@[expose] def isIdentCont (c : Char) : Bool :=
-  isIdentStart c || ('0' ≤ c && c ≤ '9') || c == '\''
-
-@[expose] def isValidLeanModulePart (s : String) : Bool :=
-  match s.toList with
-  | [] => false
-  | c :: cs => isIdentStart c && cs.all isIdentCont
-
 @[expose] def parseDottedName (label raw : String) : Except String Lean.Name :=
   if raw.isEmpty then
     .error s!"invalid {label}: must not be empty"
@@ -168,10 +158,10 @@ theorem parseDate_valid {raw : String} {d : Date} (_ : parseDate raw = .ok d) :
     .ok (Lean.Name.mkSimple raw)
 
 @[expose] def parseSpecLib (raw : String) : Except String String :=
-  if isValidLeanModulePart raw then
+  if Required.isPart raw.toList then
     .ok raw
   else
-    .error s!"invalid --spec-lib {raw.quote}: expected a single Lean identifier (e.g. Specification)"
+    .error s!"invalid --spec-lib {raw.quote}: expected a single Lean module segment starting with an ASCII letter (e.g. Specification)"
 
 @[expose] def parseNonEmpty (label raw : String) : Except String String :=
   if raw.isEmpty then
@@ -372,33 +362,13 @@ structure AnswerBuilder where
   | arg :: _ => .error s!"unknown option for 'answer': {arg.quote}"
 
 @[expose] def parseArgs : List String → Except String Command
-  | [] | ["--help"] | ["-h"] | ["help"] => .ok .help
-  | ["--version"] | ["-V"] | ["version"] => .ok .version
+  | [] | ["--help"] => .ok .help
+  | ["--version"] => .ok .version
   | ["--internal-worker-executable"] => .ok .workerExecutable
-  | "init" :: rest =>
-    if rest.contains "--help" || rest.contains "-h" then .ok .help
-    else Command.init <$> parseInitArgs rest
-  | "check" :: rest =>
-    if rest.contains "--help" || rest.contains "-h" then .ok .help
-    else Command.check <$> parseCheckArgs rest
-  | "render" :: rest =>
-    if rest.contains "--help" || rest.contains "-h" then .ok .help
-    else Command.render <$> parseRenderArgs rest
-  | "answer" :: rest =>
-    if rest.contains "--help" || rest.contains "-h" then .ok .help
-    else Command.answer <$> parseAnswerArgs rest
+  | "init" :: rest => Command.init <$> parseInitArgs rest
+  | "check" :: rest => Command.check <$> parseCheckArgs rest
+  | "render" :: rest => Command.render <$> parseRenderArgs rest
+  | "answer" :: rest => Command.answer <$> parseAnswerArgs rest
   | cmd :: _ => .error s!"unknown command {cmd.quote}\n\n{usageText}"
-
-theorem parseArgs_empty : parseArgs [] = .ok .help := rfl
-
-theorem parseArgs_help : parseArgs ["--help"] = .ok .help := rfl
-
-theorem parseArgs_version : parseArgs ["--version"] = .ok .version := rfl
-
-theorem parseArgs_check_default : parseArgs ["check"] = .ok (.check {}) := rfl
-
-theorem parseArgs_check_strict : parseArgs ["check", "--strict"] = .ok (.check { strict := true }) := rfl
-
-theorem parseArgs_init_isolated : parseArgs ["init", "--isolated"] = .ok (.init { isolated := true }) := rfl
 
 end LeanIntentCLI

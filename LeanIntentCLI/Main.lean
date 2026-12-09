@@ -137,6 +137,27 @@ def runExecutableChild (sysroot : System.FilePath) (searchPath : System.SearchPa
     throw <| IO.userError (if detail.isEmpty then stdout.trimAscii.toString else detail)
   return stdout
 
+def isInductiveAux (env : Environment) (ci : ConstantInfo) : Bool :=
+  if isAuxRecursor env ci.name || isNoConfusion env ci.name then
+    true
+  else
+    match ci.name with
+    | .str parent last =>
+      match env.find? parent with
+      | some (.inductInfo _) =>
+        last == "noConfusionType" || last == "ctorIdx" || last == "ctorElimType" ||
+          last == "below" || last == "ibelow" || last == "brecOn" || last == "binductionOn"
+      | some (.ctorInfo _) =>
+        (ci matches .thmInfo _) &&
+          (last == "inj" || last == "injEq" || last == "sizeOf_spec")
+      | _ =>
+        match parent with
+        | .str ind "brecOn" =>
+          (env.find? ind matches some (.inductInfo _)) &&
+            (last == "go" || last == "eq")
+        | _ => false
+    | _ => false
+
 def implDeclsOfModules (env : Environment) (implModules : List Name) : CoreM (List Name) := do
   let mut acc : List Name := []
   for modName in implModules do
@@ -150,7 +171,7 @@ def implDeclsOfModules (env : Environment) (implModules : List Name) : CoreM (Li
       | .defnInfo _ | .thmInfo _ | .opaqueInfo _ | .axiomInfo _ =>
         let userName := privateToUserName ci.name
         if env.isProjectionFn ci.name || userName.isInternalDetail ||
-            isExcludedImplName userName then
+            isInductiveAux env ci then
           pure ()
         else
           unless (env.find? ci.name).isSome do
@@ -188,28 +209,38 @@ def auditBuiltAxioms (built : Array Name) : CoreM (Nat × Array String) := do
           errs := errs.push s!"{modName}: {ci.name} depends on disallowed axiom {ax}"
   return (checked, errs)
 
-def stripTrailingSlashes (raw : String) : String :=
-  let chars := (raw.toList.reverse.dropWhile (· == '/')).reverse
-  if chars.isEmpty && !raw.isEmpty then "/" else String.ofList chars
+def joinNormalized (dir : System.FilePath) (child : String) : System.FilePath :=
+  if dir.toString == "/" then
+    System.FilePath.mk ("/" ++ child)
+  else
+    dir / child
 
-def dirPrefixesOf (raw : String) : Except String (List System.FilePath) := do
+def normalizeInitDir (raw : String) : Except String (System.FilePath × List System.FilePath) := do
   if raw.isEmpty then
     throw "path is empty"
   if raw.contains '\x00' then
     throw "path contains NUL byte"
   if raw.startsWith "//" then
     throw "path starts with '//'"
-  let cleaned := stripTrailingSlashes raw
+  if raw == "/" then
+    return (System.FilePath.mk "/", [System.FilePath.mk "/"])
+  let cleaned := match raw.dropSuffix? "/" with
+    | some s => s.toString
+    | none => raw
+  if cleaned == "." then
+    return (System.FilePath.mk ".", [System.FilePath.mk "."])
   let isAbs := cleaned.startsWith "/"
-  let segs := (cleaned.splitOn "/").filter (· ≠ "")
+  let body := if isAbs then (cleaned.drop 1).toString else cleaned
+  let segs := body.splitOn "/"
+  if segs.any (fun s => s.isEmpty || s == "." || s == "..") then
+    throw "path must be normalized without empty, '.', or '..' segments"
   match segs with
-  | [] =>
-    if isAbs then return [System.FilePath.mk "/"]
-    else throw "path has no components"
+  | [] => throw "path has no components"
   | first :: rest =>
     let p0 := if isAbs then "/" ++ first else first
-    let rec go (acc : List System.FilePath) (cur : String) : List String → List System.FilePath
-      | [] => (System.FilePath.mk cur :: acc).reverse
+    let rec go (acc : List System.FilePath) (cur : String) :
+        List String → System.FilePath × List System.FilePath
+      | [] => (System.FilePath.mk cur, (System.FilePath.mk cur :: acc).reverse)
       | seg :: tl => go (System.FilePath.mk cur :: acc) (cur ++ "/" ++ seg) tl
     return go [] p0 rest
 
@@ -225,14 +256,47 @@ def checkDirNotSymlink (dir : System.FilePath) : IO (Option String) := do
     if info.type == .dir then return none
     else return some s!"{dir} exists and is not a regular directory (refusing to traverse symlink or file)"
 
-def checkInitDirs (rawTarget : String) (specDir : System.FilePath) : IO (Option String) := do
-  let prefixes ← match dirPrefixesOf rawTarget with
-    | .ok ps => pure ps
-    | .error e => return some s!"invalid directory {rawTarget.quote}: {e}"
-  for p in prefixes do
+def checkInitDirs (dirs : List System.FilePath) : IO (Option String) := do
+  for p in dirs do
     if let some err ← checkDirNotSymlink p then
       return some err
-  checkDirNotSymlink specDir
+  return none
+
+def ensureInitDirs (dirs : List System.FilePath) : IO (Option String) := do
+  for p in dirs do
+    let existing? ← try
+      some <$> p.symlinkMetadata
+    catch
+      | .noFileOrDirectory .. => pure none
+      | e => return some s!"cannot inspect {p}: {e}"
+    match existing? with
+    | some info =>
+      unless info.type == .dir do
+        return some s!"{p} exists and is not a regular directory (refusing to traverse symlink or file)"
+    | none =>
+      try
+        IO.FS.createDir p
+      catch
+        | .alreadyExists .. =>
+          let raced ← try p.symlinkMetadata catch e =>
+            return some s!"cannot inspect {p} after concurrent creation: {e}"
+          unless raced.type == .dir do
+            return some s!"{p} exists and is not a regular directory (refusing to traverse symlink or file)"
+        | e =>
+          return some s!"failed to create directory {p}: {e}"
+      let created ← try p.symlinkMetadata catch e =>
+        return some s!"cannot inspect {p} after creation: {e}"
+      unless created.type == .dir do
+        return some s!"{p} is not a regular directory after creation (refusing to traverse symlink or file)"
+  return none
+
+def resolveInitParentDir (targetDir : System.FilePath) : IO (Option System.FilePath) := do
+  if targetDir.toString.startsWith "/" then
+    return targetDir.parent
+  let cwd ← IO.FS.realPath "."
+  if targetDir == System.FilePath.mk "." then
+    return cwd.parent
+  return (joinNormalized cwd targetDir.toString).parent
 
 def checkInitFile (p : System.FilePath) (force : Bool) : IO (Option String) := do
   let info? ← try
@@ -251,40 +315,59 @@ def checkInitFile (p : System.FilePath) (force : Bool) : IO (Option String) := d
       return none
 
 def runInit (opts : InitOpts) : IO UInt32 := do
+  unless Required.isPart opts.specLib.toList do
+    IO.eprintln s!"init refused: invalid --spec-lib {opts.specLib.quote}"
+    return 1
   let rawTarget : String :=
     match opts.dir? with
     | some d => d
     | none => if opts.isolated then "specification" else "."
-  let targetDir : System.FilePath := System.FilePath.mk (stripTrailingSlashes rawTarget)
-  let specDir := targetDir / opts.specLib
-  if let some err ← checkInitDirs rawTarget specDir then
+  let (targetDir, prefixes) ← match normalizeInitDir rawTarget with
+    | .ok res => pure res
+    | .error e =>
+      IO.eprintln s!"init refused: invalid directory {rawTarget.quote}: {e}"
+      return 1
+  let specDir := joinNormalized targetDir opts.specLib
+  let dirChain := prefixes ++ [specDir]
+  if let some err ← checkInitDirs dirChain then
     IO.eprintln s!"init refused: {err}"
     return 1
-  let starterPath := specDir / "Starter.lean"
+  let starterPath := joinNormalized specDir "Starter.lean"
+  let files : List (System.FilePath × String) ←
+    if opts.isolated then
+      let parentDir? ← resolveInitParentDir targetDir
+      let parentPkg? ← match parentDir? with
+        | none => pure none
+        | some parentDir =>
+          if (← (joinNormalized parentDir "lakefile.lean").pathExists) ||
+              (← (joinNormalized parentDir "lakefile.toml").pathExists) then
+            try
+              let pkg ← loadPackageAt parentDir
+              pure (some pkg.baseName.toString)
+            catch _ => pure none
+          else
+            pure none
+      pure
+        [ (joinNormalized targetDir "lean-toolchain", renderToolchainFile)
+        , (joinNormalized targetDir ".gitignore", renderGitignoreFile)
+        , (joinNormalized targetDir "lakefile.toml",
+            renderIsolatedLakefile opts.project.toString opts.specLib opts.rev parentPkg?)
+        , (starterPath, renderStarterModule opts.specLib opts.project opts.owner) ]
+    else
+      pure [(starterPath, renderStarterModule opts.specLib opts.project opts.owner)]
+  for (p, _) in files do
+    if let some err ← checkInitFile p opts.force then
+      IO.eprintln s!"init refused: {err}"
+      return 1
+  if let some err ← ensureInitDirs dirChain then
+    IO.eprintln s!"init refused: {err}"
+    return 1
+  for (p, content) in files do
+    if let some err ← checkInitFile p opts.force then
+      IO.eprintln s!"init refused: {err}"
+      return 1
+    IO.FS.writeFile p content
   if opts.isolated then
-    let parentDir : System.FilePath :=
-      if targetDir == System.FilePath.mk "." then System.FilePath.mk ".."
-      else targetDir.parent.getD (System.FilePath.mk ".")
-    let parentPkg? ←
-      if (← (parentDir / "lakefile.lean").pathExists) || (← (parentDir / "lakefile.toml").pathExists) then
-        try
-          let pkg ← loadPackageAt parentDir
-          pure (some pkg.baseName.toString)
-        catch _ => pure none
-      else
-        pure none
-    let files : List (System.FilePath × String) :=
-      [ (targetDir / "lean-toolchain", renderToolchainFile)
-      , (targetDir / ".gitignore", renderGitignoreFile)
-      , (targetDir / "lakefile.toml", renderIsolatedLakefile opts.project.toString opts.specLib opts.rev parentPkg?)
-      , (starterPath, renderStarterModule opts.specLib opts.project opts.owner) ]
-    for (p, _) in files do
-      if let some err ← checkInitFile p opts.force then
-        IO.eprintln s!"init refused: {err}"
-        return 1
-    IO.FS.createDirAll specDir
-    for (p, content) in files do
-      IO.FS.writeFile p content
     IO.println s!"Initialized isolated lean-intent specification package in {targetDir}:"
     for (p, _) in files do
       IO.println s!"  wrote {p}"
@@ -293,13 +376,7 @@ def runInit (opts : InitOpts) : IO UInt32 := do
     IO.println s!"  1. Build:  (cd {targetDir} && lake build --wfail)"
     IO.println s!"  2. Render: lean-intent render {opts.specLib}.Starter.starterExplained --dir {targetDir}"
     IO.println s!"  3. Check:  lean-intent check --dir {targetDir}"
-    return 0
   else
-    if let some err ← checkInitFile starterPath opts.force then
-      IO.eprintln s!"init refused: {err}"
-      return 1
-    IO.FS.createDirAll specDir
-    IO.FS.writeFile starterPath (renderStarterModule opts.specLib opts.project opts.owner)
     IO.println s!"Initialized starter specification module at {starterPath}."
     IO.println ""
     IO.println "Add this dependency to lakefile.toml if not already present:"
@@ -309,7 +386,7 @@ def runInit (opts : InitOpts) : IO UInt32 := do
     IO.println "  1. Build:  lake build --wfail"
     IO.println s!"  2. Render: lean-intent render {opts.specLib}.Starter.starterExplained --dir {targetDir}"
     IO.println s!"  3. Check:  lean-intent check --dir {targetDir}"
-    return 0
+  return 0
 
 unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
   let specDir := System.FilePath.mk opts.dir
