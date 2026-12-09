@@ -341,9 +341,10 @@ test:
 # `heavy_steps` and `build_outputs` only from the copy of this file on the default branch.
 
 # The Test step runs this command first, in the run's own checkout of the change it validates, and
-# parks when it exits with any status but 0. It runs every check the repository has, never a part
-# chosen by what a change seems to touch: tools/check.lean, and then its listing of tests, which
-# must print nothing. The command ends with the status of the first of the two that fails, cannot
+# parks when it exits with any status but 0. It runs every Lean check the repository has, never a
+# part chosen by what a change seems to touch: tools/check.lean, and then its listing of tests,
+# which must print nothing (live CLI/launcher and plugin checks are governed by `test.instructions`
+# above). The command ends with the status of the first of the two that fails, cannot
 # start (`admit` exits 125 on usage or admission refusal, 126 when unexecutable, or 127 when not
 # found), is killed or reaches its wall-clock limit (124 from `admit --timeout`, or a direct step
 # timeout failure if `heavy_steps.test.timeout` expires, from the paragraph on time above), a status
