@@ -24,7 +24,7 @@ Each part has an owner, and this skill restates none of them:
 - The lean-intent library (https://github.com/rbeauchamp/lean-intent), in whose repository this skill ships, owns the intent record and the proved checks named below; its documentation ([`README.md`](../../README.md), [`SPEC.md`](../../SPEC.md), the document of each feature under `docs/`, and the decision records under `docs/adr/`) is authoritative wherever this skill summarizes it.
 - The project you work in owns how its builds and proofs run, where its files go, how it audits axioms, and what counts as evidence.
 - No checker requires a project to state these results: Regula's issue to enforce them in each project's checks (rbeauchamp/regula#485) was closed as not planned on 2026-10-31, and a project states lean-intent's obligations as theorems of its own.
-  The project's build checks each theorem it states, lean-intent's confirmation check (step 4) checks what it decides, and its required-theorems check (step 4, and Throughout, item 7) refuses, once it reads a value of `LeanIntent.Required`, a deliverable with no `Required` value or with several, any value whose typed `O2`, `O2Run`, `O3`, `O4`, `O5`, blind comparison, or `additional` theorems lie outside Lake's build list, a deferred `O2Run` on an implemented deliverable, or a self-comparison; that any extra shape-dependent theorems beyond those typed fields are listed in `additional`, nothing but your own report shows.
+  The project's build checks each theorem it states, lean-intent's optional confirmation check (step 4) checks what it decides when adopted, and its required-theorems check (step 4, and Throughout, item 7) refuses, once it reads a value of `LeanIntent.Required`, a deliverable with no `Required` value or with several, any value whose typed `O2`, `O2Run`, `O3`, `O4`, `O5`, blind comparison, or `additional` theorems lie outside Lake's build list, a deferred `O2Run` on an implemented deliverable, or a self-comparison; that any extra shape-dependent theorems beyond those typed fields are listed in `additional`, nothing but your own report shows.
 
 ## Terms
 
@@ -89,7 +89,7 @@ Read the full normative procedure before executing Step 4: [references/step-3-an
 
 ## Step 5. Write the code and prove it against the specification
 
-Prove `Refines` / `Refines.meets` against the executing constant, re-run cone exclusion and shared-value/effect checks, retire `AwaitingImplementation`, declare `Implementation` or `ImplementationVia` and `Runs`, update `Required`, and verify `Confirmation`, `Implementation`, `Required`, and `Execution` (`check` / `checkStrict`).
+Prove `Refines` / `Refines.meets` against the executing constant, re-run cone exclusion and shared-value/effect checks, retire `AwaitingImplementation`, declare `Implementation` or `ImplementationVia` and `Runs`, update `Required`, and verify `Implementation`, `Required`, `Execution` (`check` / `checkStrict`), and (when using an `OwnersLog`) `Confirmation`.
 Read the full normative procedure before executing Step 5: [references/step-5-and-throughout.md#step-5-write-the-code-and-prove-it-against-the-specification](references/step-5-and-throughout.md#step-5-write-the-code-and-prove-it-against-the-specification).
 
 ## Throughout & Report
