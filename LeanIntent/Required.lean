@@ -696,23 +696,272 @@ theorem mem_casesComparisons {n : Lean.Name} {reason : String} :
 
 end
 
+structure Packaged (α : Type u) where
+  package : Option String
+  value : α
+  deriving @[expose] DecidableEq, Repr
+
+@[expose] def inProjectPackage (projectPkg modPkg : Option String) : Bool :=
+  match projectPkg, modPkg with
+  | some cur, some p => p == cur
+  | _, _ => true
+
+@[expose] def filterPackage {α : Type u} (projectPkg : Option String)
+    (xs : List (Packaged α)) : List α :=
+  xs.filterMap fun x => if inProjectPackage projectPkg x.package then some x.value else none
+
+@[expose] def findingsInPackage (projectPkg : Option String) (built : List Lean.Name)
+    (ds : List (Packaged DeliverableEntry)) (vs : List (Packaged ImplEntry))
+    (rs : List (Packaged Entry)) : List Finding :=
+  findings built (filterPackage projectPkg ds) (filterPackage projectPkg vs)
+    (filterPackage projectPkg rs)
+
+@[expose] def reportInPackage (projectPkg : Option String) (built : List Lean.Name)
+    (ds : List (Packaged DeliverableEntry)) (vs : List (Packaged ImplEntry))
+    (rs : List (Packaged Entry)) : Report :=
+  report built (filterPackage projectPkg ds) (filterPackage projectPkg vs)
+    (filterPackage projectPkg rs)
+
+inductive PackageAdmissionError where
+  | emptyBuilt (projectPkg : String)
+  | modulePackageMismatch (module : Lean.Name) (expected : String) (actual : Option String)
+  deriving @[expose] DecidableEq, Repr
+
+@[expose] def PackageAdmissionError.message : PackageAdmissionError → String
+  | .emptyBuilt cur =>
+    s!"the project package {cur.quote} was given to the required-theorems check, but the build's \
+      module list is empty, so no built module witnesses that package"
+  | .modulePackageMismatch m expected (some actual) =>
+    s!"the built module {m} was compiled under package {actual.quote}, not the project package \
+      {expected.quote}: pass the project's own Lake package and built modules"
+  | .modulePackageMismatch m expected none =>
+    s!"the built module {m} records no Lake package in the environment, so it does not match the \
+      project package {expected.quote}: build {m} with Lake or pass `none` when no Lake package \
+      applies"
+
+@[expose] def checkBuiltPackages (projectPkg : Option String)
+    (builtPkgs : List (Lean.Name × Option String)) : Except PackageAdmissionError Unit :=
+  match projectPkg with
+  | none => .ok ()
+  | some cur =>
+    if builtPkgs.isEmpty then
+      .error (.emptyBuilt cur)
+    else
+      match builtPkgs.find? (fun p => p.2 != some cur) with
+      | none => .ok ()
+      | some (m, actual) => .error (.modulePackageMismatch m cur actual)
+
+section
+
+variable {projectPkg modPkg : Option String} {built : List Lean.Name}
+  {ds : List (Packaged DeliverableEntry)} {vs : List (Packaged ImplEntry)}
+  {rs : List (Packaged Entry)}
+
+theorem inProjectPackage_eq_true_iff :
+    inProjectPackage projectPkg modPkg = true ↔
+      ∀ cur p, projectPkg = some cur → modPkg = some p → p = cur := by
+  cases projectPkg <;> cases modPkg <;> simp [inProjectPackage]
+
+theorem inProjectPackage_eq_false_iff :
+    inProjectPackage projectPkg modPkg = false ↔
+      ∃ cur p, projectPkg = some cur ∧ modPkg = some p ∧ p ≠ cur := by
+  cases projectPkg <;> cases modPkg <;> simp [inProjectPackage]
+
+theorem inProjectPackage_self (cur : String) :
+    inProjectPackage (some cur) (some cur) = true := by
+  simp [inProjectPackage]
+
+theorem inProjectPackage_other {cur p : String} (h : p ≠ cur) :
+    inProjectPackage (some cur) (some p) = false := by
+  simp [inProjectPackage, h]
+
+theorem inProjectPackage_none_mod (projectPkg : Option String) :
+    inProjectPackage projectPkg none = true := by
+  cases projectPkg <;> rfl
+
+theorem inProjectPackage_none_project (modPkg : Option String) :
+    inProjectPackage none modPkg = true := by
+  rfl
+
+theorem mem_filterPackage {α : Type u} {xs : List (Packaged α)} {a : α} :
+    a ∈ filterPackage projectPkg xs ↔
+      ∃ pkg, ⟨pkg, a⟩ ∈ xs ∧ inProjectPackage projectPkg pkg = true := by
+  unfold filterPackage
+  rw [List.mem_filterMap]
+  constructor
+  · rintro ⟨⟨pkg, v⟩, hmem, hres⟩
+    split at hres
+    · rename_i hin
+      cases Option.some.inj hres
+      exact ⟨pkg, hmem, hin⟩
+    · cases hres
+  · rintro ⟨pkg, hmem, hin⟩
+    exact ⟨⟨pkg, a⟩, hmem, by simp [hin]⟩
+
+theorem filterPackage_none {α : Type u} (xs : List (Packaged α)) :
+    filterPackage none xs = xs.map (·.value) := by
+  simp [filterPackage, inProjectPackage_none_project]
+
+theorem filterPackage_cons_other {α : Type u} {cur p : String} (h : p ≠ cur) (a : α)
+    (xs : List (Packaged α)) :
+    filterPackage (some cur) (⟨some p, a⟩ :: xs) = filterPackage (some cur) xs := by
+  simp [filterPackage, inProjectPackage_other h]
+
+theorem filterPackage_cons_self {α : Type u} (cur : String) (a : α) (xs : List (Packaged α)) :
+    filterPackage (some cur) (⟨some cur, a⟩ :: xs) = a :: filterPackage (some cur) xs := by
+  simp [filterPackage, inProjectPackage_self]
+
+theorem filterPackage_cons_none {α : Type u} (projectPkg : Option String) (a : α)
+    (xs : List (Packaged α)) :
+    filterPackage projectPkg (⟨none, a⟩ :: xs) = a :: filterPackage projectPkg xs := by
+  simp [filterPackage, inProjectPackage_none_mod]
+
+theorem filterPackage_of_forall_inProjectPackage {α : Type u} {xs : List (Packaged α)}
+    (h : ∀ x ∈ xs, inProjectPackage projectPkg x.package = true) :
+    filterPackage projectPkg xs = xs.map (·.value) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    have hx := h x List.mem_cons_self
+    have hxs := ih fun y hy => h y (List.mem_cons_of_mem _ hy)
+    simp only [filterPackage, List.filterMap_cons, hx, ↓reduceIte, List.map_cons] at hxs ⊢
+    exact congrArg (x.value :: ·) hxs
+
+theorem filterPackage_eq_nil_of_other_packages {α : Type u} {cur : String}
+    {xs : List (Packaged α)} (h : ∀ x ∈ xs, ∃ p, x.package = some p ∧ p ≠ cur) :
+    filterPackage (some cur) xs = [] := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    obtain ⟨p, hp, hne⟩ := h x List.mem_cons_self
+    have hxs := ih fun y hy => h y (List.mem_cons_of_mem _ hy)
+    cases x with
+    | mk pkg val =>
+      simp only at hp
+      subst hp
+      rw [filterPackage_cons_other hne, hxs]
+
+theorem findingsInPackage_eq_nil_iff :
+    findingsInPackage projectPkg built ds vs rs = [] ↔
+      Located built (filterPackage projectPkg ds) (filterPackage projectPkg vs)
+        (filterPackage projectPkg rs) :=
+  findings_eq_nil_iff
+
+theorem findingsInPackage_sound {f : Finding}
+    (hf : f ∈ findingsInPackage projectPkg built ds vs rs) :
+    f.Holds built (filterPackage projectPkg ds) (filterPackage projectPkg vs)
+      (filterPackage projectPkg rs) :=
+  findings_sound hf
+
+theorem findingsInPackage_nothing_of_other_packages {cur : String}
+    (h : ∀ r ∈ rs, ∃ p, r.package = some p ∧ p ≠ cur) :
+    findingsInPackage (some cur) built ds vs rs = [] := by
+  unfold findingsInPackage
+  rw [filterPackage_eq_nil_of_other_packages h]
+  exact findings_nothing
+
+theorem reportInPackage_deliverable_other_irrelevant {cur p : String} (h : p ≠ cur)
+    (d : DeliverableEntry) :
+    reportInPackage (some cur) built (⟨some p, d⟩ :: ds) vs rs =
+      reportInPackage (some cur) built ds vs rs := by
+  simp [reportInPackage, filterPackage_cons_other h]
+
+theorem reportInPackage_impl_other_irrelevant {cur p : String} (h : p ≠ cur) (v : ImplEntry) :
+    reportInPackage (some cur) built ds (⟨some p, v⟩ :: vs) rs =
+      reportInPackage (some cur) built ds vs rs := by
+  simp [reportInPackage, filterPackage_cons_other h]
+
+theorem reportInPackage_entry_other_irrelevant {cur p : String} (h : p ≠ cur) (r : Entry) :
+    reportInPackage (some cur) built ds vs (⟨some p, r⟩ :: rs) =
+      reportInPackage (some cur) built ds vs rs := by
+  simp [reportInPackage, filterPackage_cons_other h]
+
+theorem findingsInPackage_deliverableUnbuilt_mem {pkg : Option String} {d : DeliverableEntry}
+    (hne : filterPackage projectPkg rs ≠ []) (hd : ⟨pkg, d⟩ ∈ ds)
+    (hin : inProjectPackage projectPkg pkg = true) (hb : d.module ∉ built) :
+    Finding.deliverableUnbuilt d.name d.module ∈ findingsInPackage projectPkg built ds vs rs := by
+  have hmem : d ∈ filterPackage projectPkg ds := mem_filterPackage.mpr ⟨pkg, hd, hin⟩
+  unfold findingsInPackage findings declaredFindings
+  simp only [hne, ↓reduceIte]
+  exact List.mem_append_left _ (List.mem_append_left _
+    (List.mem_flatMap.mpr ⟨d, hmem, by simp [deliverableFindings, hb]⟩))
+
+theorem findingsInPackage_implementationUnbuilt_mem {pkg : Option String} {v : ImplEntry}
+    (hne : filterPackage projectPkg rs ≠ []) (hv : ⟨pkg, v⟩ ∈ vs)
+    (hin : inProjectPackage projectPkg pkg = true) (hb : v.module ∉ built) :
+    Finding.implementationUnbuilt v.name v.module ∈ findingsInPackage projectPkg built ds vs rs := by
+  have hmem : v ∈ filterPackage projectPkg vs := mem_filterPackage.mpr ⟨pkg, hv, hin⟩
+  unfold findingsInPackage findings declaredFindings
+  simp only [hne, ↓reduceIte]
+  exact List.mem_append_left _ (List.mem_append_right _
+    (List.mem_flatMap.mpr ⟨v, hmem, by simp [implementationFindings, hb]⟩))
+
+theorem findingsInPackage_requiredUnbuilt_mem {pkg : Option String} {r : Entry}
+    (hr : ⟨pkg, r⟩ ∈ rs) (hin : inProjectPackage projectPkg pkg = true) (hb : r.module ∉ built) :
+    Finding.requiredUnbuilt r.name r.module ∈ findingsInPackage projectPkg built ds vs rs :=
+  requiredUnbuilt_mem (mem_filterPackage.mpr ⟨pkg, hr, hin⟩) hb
+
+theorem checkBuiltPackages_eq_ok_iff (projectPkg : Option String)
+    (builtPkgs : List (Lean.Name × Option String)) :
+    checkBuiltPackages projectPkg builtPkgs = .ok () ↔
+      ∀ cur, projectPkg = some cur → builtPkgs ≠ [] ∧ ∀ p ∈ builtPkgs, p.2 = some cur := by
+  unfold checkBuiltPackages
+  cases projectPkg with
+  | none => simp
+  | some cur =>
+    cases builtPkgs with
+    | nil => simp
+    | cons hd tl =>
+      simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, Option.some.injEq,
+        forall_eq', ne_eq, reduceCtorEq, not_false_eq_true, true_and]
+      cases hfind : (hd :: tl).find? (fun p => p.2 != some cur) with
+      | none =>
+        simp only [true_iff]
+        intro p hp
+        have hfalse := List.find?_eq_none.mp hfind p hp
+        simpa using hfalse
+      | some bad =>
+        simp only [reduceCtorEq, false_iff]
+        intro hall
+        have hbad := List.find?_some hfind
+        have hmem := List.mem_of_find?_eq_some hfind
+        have heq := hall bad hmem
+        simp [heq] at hbad
+
+theorem inProjectPackage_of_checkBuiltPackages {projectPkg : Option String}
+    {builtPkgs : List (Lean.Name × Option String)} {m : Lean.Name} {pkg : Option String}
+    (hok : checkBuiltPackages projectPkg builtPkgs = .ok ()) (hmem : (m, pkg) ∈ builtPkgs) :
+    inProjectPackage projectPkg pkg = true := by
+  cases projectPkg with
+  | none => exact inProjectPackage_none_project pkg
+  | some cur =>
+    have ⟨_, hall⟩ := (checkBuiltPackages_eq_ok_iff (some cur) builtPkgs).mp hok cur rfl
+    have heq := hall (m, pkg) hmem
+    simp only at heq
+    rw [heq]
+    exact inProjectPackage_self cur
+
+end
+
 @[expose] def Finding.message : Finding → String
   | .deliverableUnbuilt d m =>
     s!"the deliverable {d}, which holds the proof that its record keeps its answers, is declared in \
       the module {m}, which the project's build does not list: declare it in a module of a library \
-      the proof check builds, or, where another package declares it and the proof check builds \
-      {m}, give {m} among the modules the build lists"
+      the proof check builds, or, where another package declares it, identify the project's Lake \
+      package to the check (or give {m} among the modules the build lists if the proof check \
+      builds it)"
   | .implementationUnbuilt v m =>
     s!"{v}, which holds the proof that an implementation meets its deliverable's record, is \
       declared in the module {m}, which the project's build does not list: declare it in a module \
-      of a library the proof check builds, or, where another package declares it and the proof \
-      check builds {m}, give {m} among the modules the build lists"
+      of a library the proof check builds, or, where another package declares it, identify the \
+      project's Lake package to the check (or give {m} among the modules the build lists if the \
+      proof check builds it)"
   | .undeclared d =>
     s!"the deliverable {d} has no value of `LeanIntent.Required` naming its obligations and blind \
-      comparison, and a value of `LeanIntent.Required` is read, the project's own or another \
-      package's, so every deliverable read must be named: declare one value of \
-      `LeanIntent.Required {d}`, in a module of a library the proof check builds, carrying its \
-      typed `O2`, `O2Run`, `O3`, `O4`, `O5`, blind comparison, and any additional required theorems"
+      comparison, and a value of `LeanIntent.Required` is read, so every deliverable read must be \
+      named: declare one value of `LeanIntent.Required {d}`, in a module of a library the proof \
+      check builds, carrying its typed `O2`, `O2Run`, `O3`, `O4`, `O5`, blind comparison, and any \
+      additional required theorems"
   | .several d ns =>
     s!"the deliverable {d} has several values of `LeanIntent.Required` ({ns}): combine them into \
       one value of `LeanIntent.Required {d}` so one declaration carries its obligations, blind \
@@ -721,8 +970,9 @@ end
     s!"{n}, which names theorems the intent-first procedure requires, is declared in the module \
       {m}, which the project's build does not list, so the proof check does not check its proofs: \
       declare it in a module of a library the proof check builds, or, where another package \
-      declares it and the proof check builds {m}, give {m} among the modules the build lists, \
-      after which the project must name each of its own deliverables too"
+      declares it, identify the project's Lake package to the check (or give {m} among the modules \
+      the build lists if the proof check builds it, after which the project must name each of its \
+      own deliverables too)"
   | .untied n =>
     s!"the type of {n} names no deliverable of the project: declare it as \
       `LeanIntent.Required d` for a deliverable `d` that a module read declares"

@@ -145,19 +145,38 @@ def entryOf (decl : Implementation.Constant) : MetaM Entry := asking do
   let additional ← (← listElems args[9]).mapM citedOf
   return ⟨decl.name, decl.module, constOf? d, o2, o2Run, o3, o4, o5, comparison, additional.toList⟩
 
-def declaredAnywhere (heads : Array Name) : MetaM (Array (Implementation.Constant × Name)) := asking do
+def modulePackageOf (m : Name) : MetaM (Option PkgId) := asking do
+  let env ← getEnv
+  match env.getModuleIdx? m with
+  | some idx =>
+    unless idx.toNat < env.header.moduleData.size do
+      throwError "the environment holds no module data for {m} (index {idx.toNat})"
+    return env.getModulePackageByIdx? idx
+  | none =>
+    if m == env.mainModule then
+      return env.getModulePackage?
+    else
+      throwError "the module {m}, which the build lists, is not imported here, so what it declares \
+        cannot be read"
+
+def declaredInPackage (heads : Array Name) (projectPkg : Option PkgId := none) :
+    MetaM (Array (Packaged Implementation.Constant × Name)) := asking do
   let env ← getEnv
   let read (ci : ConstantInfo) := ci matches .defnInfo _ | .opaqueInfo _ | .axiomInfo _
-  let mut candidates : Array (Name × ConstantInfo) := #[]
+  let mut candidates : Array (Option PkgId × Name × ConstantInfo) := #[]
   for h : i in [0:env.header.moduleData.size] do
     let some m := Confirmation.Read.moduleName? env.header i
       | throwError "the environment names no module of index {i}, whose declarations it holds"
-    for ci in env.header.moduleData[i].constants do
-      if read ci then candidates := candidates.push (m, ci)
-  candidates := env.constants.map₂.foldl (init := candidates) fun acc _ ci =>
-    if read ci then acc.push (env.mainModule, ci) else acc
-  let mut found : Array (Implementation.Constant × Name) := #[]
-  for (m, ci) in candidates do
+    let modPkg := env.getModulePackageByIdx? i
+    if inProjectPackage projectPkg modPkg then
+      for ci in env.header.moduleData[i].constants do
+        if read ci then candidates := candidates.push (modPkg, m, ci)
+  let mainPkg := env.getModulePackage?
+  if inProjectPackage projectPkg mainPkg then
+    candidates := env.constants.map₂.foldl (init := candidates) fun acc _ ci =>
+      if read ci then acc.push (mainPkg, env.mainModule, ci) else acc
+  let mut found : Array (Packaged Implementation.Constant × Name) := #[]
+  for (modPkg, m, ci) in candidates do
     if let .const head _ := (← readWhnf ci.type).getAppFn then
       if heads.contains head then
         unless proofSafe ci do
@@ -166,26 +185,29 @@ def declaredAnywhere (heads : Array Name) : MetaM (Array (Implementation.Constan
         unless (env.find? ci.name).any (sameDeclaration ci) do
           throwError "the module {m} declares {ci.name}, and the environment holds another \
             declaration of that name, so it is not read"
-        found := found.push (⟨m, ci.name⟩, head)
-  return found.qsort fun a b => Name.lt a.1.name b.1.name
+        found := found.push (⟨modPkg, ⟨m, ci.name⟩⟩, head)
+  return found.qsort fun a b => Name.lt a.1.value.name b.1.value.name
 
-def check (built : Array Name) : MetaM Report := asking do
+def declaredAnywhere (heads : Array Name) : MetaM (Array (Implementation.Constant × Name)) := asking do
+  return (← declaredInPackage heads none).map fun (c, h) => (c.value, h)
+
+def check (built : Array Name) (projectPkg : Option PkgId := none) : MetaM Report := asking do
   let env ← getEnv
   if env.header.isModule then
     throwError "the required-theorems check reads every declaration of every module imported, and \
       a `module` file need not import everything each module declares, so a value could go \
       unread: run the check from a file that is not a `module` file"
-  for m in built do
-    unless m == env.mainModule || (env.getModuleIdx? m).isSome do
-      throwError "the module {m}, which the build lists, is not imported here, so what it declares \
-        cannot be read"
-  let found ← declaredAnywhere #[``Deliverable, ``Implementation, ``ImplementationVia, ``Required]
+  let builtPkgs ← built.mapM fun m => return (m, ← modulePackageOf m)
+  if let .error err := checkBuiltPackages projectPkg builtPkgs.toList then
+    throwError "{err.message}"
+  let found ← declaredInPackage
+    #[``Deliverable, ``Implementation, ``ImplementationVia, ``Required] projectPkg
   let of (head : Name) := found.filterMap fun (c, h) => if h == head then some c else none
-  let ds ← (of ``Deliverable).mapM deliverableEntryOf
+  let ds ← (of ``Deliverable).mapM fun c => return ⟨c.package, ← deliverableEntryOf c.value⟩
   let vs ← (found.filterMap fun (c, h) =>
-    if isImplHead h then some c else none).mapM implEntryOf
-  let rs ← (of ``Required).mapM entryOf
-  return report built.toList ds.toList vs.toList rs.toList
+    if isImplHead h then some c else none).mapM fun c => return ⟨c.package, ← implEntryOf c.value⟩
+  let rs ← (of ``Required).mapM fun c => return ⟨c.package, ← entryOf c.value⟩
+  return reportInPackage projectPkg built.toList ds.toList vs.toList rs.toList
 
 @[expose] def queryModules (out : String) : Except String (Array Name) := do
   let mut mods : Array Name := #[]
@@ -207,5 +229,46 @@ def check (built : Array Name) : MetaM Report := asking do
   if mods.isEmpty then
     throw "Lake's output lists no module, so no module is known to be built"
   return mods
+
+@[expose] def queryPackage (out : String) : Except String (Option PkgId) := do
+  let lines := (out.splitOn "\n").filter fun line => !line.trimAscii.isEmpty
+  let [line] := lines
+    | if lines.isEmpty then
+        throw "Lake's setup output is empty, so the project's package cannot be read"
+      else
+        throw s!"Lake's setup output holds {lines.length} lines; expected a single module setup \
+          JSON object"
+  let json ← Json.parse line
+  let .obj _ := json
+    | throw s!"Lake's setup output is not a JSON object: {line}"
+  let modJson ← match json.getObjVal? "name" with
+    | .ok v => pure v
+    | .error _ => throw "Lake's setup JSON object has no `name` field"
+  let .str modStr := modJson
+    | throw s!"the `name` field of Lake's setup JSON is not a module name: {modJson.compress}"
+  unless (moduleName? modStr).isSome do
+    throw s!"the module name {modStr} in Lake's setup JSON is not of the form this check reads, \
+      which is dots between parts that are each an ASCII letter followed by ASCII letters, \
+      digits, `_` or `'`, so it is not read as any module: give the check the project's package \
+      from Lake's own values (`LeanIntent.Required.lakePackageId`) instead"
+  match json.getObjVal? "isModule" with
+  | .ok (.bool _) => pure ()
+  | _ => throw "Lake's setup JSON object has no boolean `isModule` field"
+  match json.getObjVal? "importArts" with
+  | .ok (.obj _) => pure ()
+  | _ => throw "Lake's setup JSON object has no object `importArts` field"
+  match json.getObjVal? "package" with
+  | .error _ | .ok .null => return none
+  | .ok (.str s) =>
+    match packageId? s with
+    | some id => return some id
+    | none =>
+      throw s!"the package identifier {s} is not of the form this check reads, which is dots \
+        between parts that are each an ASCII letter followed by ASCII letters, digits, `_`, `-` \
+        or `'`, so it is not read as any package: give the check the project's package from \
+        Lake's own values (`LeanIntent.Required.lakePackageId`) instead"
+  | .ok other =>
+    throw s!"the `package` field of Lake's setup JSON is not a package identifier string or \
+      null: {other.compress}"
 
 end LeanIntent.Required.Read

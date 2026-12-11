@@ -24,8 +24,9 @@ Two verification readers bridge compiled Lean/Lake artifacts into pure proved de
 ### Closed-form ASCII module-name decoding (`LeanIntent/Required/ModuleName.lean`)
 
 - `Required.moduleName?` accepts only dot-separated segments where each segment begins with an ASCII letter followed by ASCII letters, digits, `_`, or `'`, and fails on every other string.
+- `Required.packageName?` / `Required.packageId?` extend the same closed ASCII segment discipline with `'-'` (`isPackagePart`, accepting hyphenated Lake package names such as `lean-intent` while rejecting empty strings, guillemets, whitespace, and non-ASCII characters), proved injective (`packageName?_inj`, `packageId?_inj`) and left-inverted by `packageIdOf` (`packageIdOf_packageName?`), for decoding `ModuleSetup.package?` strings from `lake query --json +<Module>:setup` via `Required.Read.queryPackage` (while projects using Lake's API or package names outside this closed ASCII form pass `Required.lakePackageId pkg`, i.e., `pkg.id?`, directly).
 - **Why general decoding of `Lean.Name.toString` is unsafe**: `escapePart` (`Init/Data/ToString/Name.lean`, lines 55–64 at Lean v4.36.0) wraps components containing `.` in `«...»` while leaving components that already contain `»` untouched, so the single-component names `a.b` and `«a.b»` both print as `«a.b»`. A lenient decoder could map a built module name to an unbuilt module and pass with exit `0`.
-- Restricting to the closed ASCII form makes decoding provably injective (`moduleName?_inj`), while projects with non-ASCII or escaped module names pass `Lake.Module` names directly via Lake's API instead of `queryModules`.
+- Restricting to the closed ASCII form makes decoding provably injective (`moduleName?_inj`, `packageId?_inj`), while projects with non-ASCII or escaped module/package names pass `Lake.Module` names and `Required.lakePackageId pkg` directly via Lake's API instead of `queryModules`/`queryPackage`.
 
 ### Bounded reachability worklist and `Stored` isolation (`LeanIntent/Execution/Read.lean`)
 
@@ -40,5 +41,5 @@ Two verification readers bridge compiled Lean/Lake artifacts into pure proved de
 
 ## Consequences
 
-- Toolchain upgrades (#80) must re-check `ReduceArity.lean` line 172 and `Init/Data/ToString/Name.lean` lines 55–64.
-- Distinguishing dependency packages via `Environment.getModulePackageByIdx?` is tracked in #78.
+- Toolchain upgrades (#80) must re-check `ReduceArity.lean` line 172, `Init/Data/ToString/Name.lean` lines 55–64, `Lean/Compiler/ModPkgExt.lean` lines 40–53, `Lake/Config/Package.lean` lines 160–161, and `Lake/Build/Module.lean` line 724.
+- Dependency-package disambiguation via `Environment.getModulePackageByIdx?` / `Environment.getModulePackage?` (`modPkgExt`) and `checkBuiltPackages` admission is implemented in #78 (`LeanIntent/Required.lean`, `LeanIntent/Required/ModuleName.lean`, `LeanIntent/Required/Lake.lean`, `LeanIntent/Required/Read.lean`, and `LeanIntentCLI/Main.lean`).
