@@ -41,14 +41,14 @@ lake update lean-intent
 ## Usage
 
 - **With Antigravity:** Invoke `/intent-first` (after `/capture-intent`) to carry a deliverable from plain-language intent through adequacy proofs, blind comparison, owner confirmation, and proved implementation.
-- **With the turnkey CLI:** Bootstrap an isolated starter specification package, build it, and render its plain-language restatement (or run `./scripts/lean-intent.sh` from a checkout before adding `lean-intent` to `lakefile.toml`):
+- **With the turnkey CLI:** Bootstrap an isolated starter specification package, build it, render its plain-language restatement, and run the core post-build gates out of the box (or run `./scripts/lean-intent.sh` from a checkout before adding `lean-intent` to `lakefile.toml`):
 
 ```sh
 lake exe lean-intent init --isolated
-(cd specification && lake build --wfail && lake exe lean-intent render Specification.Starter.starterExplained)
+(cd specification && lake build --wfail && lake exe lean-intent render Specification.Starter.starterExplained && lake exe lean-intent check)
 ```
 
-Record the owner's confirmation with `lake exe lean-intent answer`, rebuild, and verify every gate with `lake exe lean-intent check` (see [`LeanIntentExamples/Sorting.lean`](LeanIntentExamples/Sorting.lean) for a full proved deliverable and [SPEC.md](SPEC.md#turnkey-cli-reference) for every flag).
+For repositories opting into in-Lean `OwnersLog` confirmation provenance on top of Git/ADR review, initialize with `--with-owners-log`, record the owner's confirmation with `lake exe lean-intent answer`, rebuild, and enforce confirmation in CI with `lake exe lean-intent check --require-confirmation` (see [`LeanIntentExamples/Sorting.lean`](LeanIntentExamples/Sorting.lean) for a full proved deliverable and [SPEC.md](SPEC.md#turnkey-cli-reference) for every flag).
 
 ## Learn More & License
 

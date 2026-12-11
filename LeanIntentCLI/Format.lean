@@ -75,4 +75,12 @@ open LeanIntent
 @[expose] def formatRequiredFinding (f : Required.Finding) : String :=
   f.message
 
+@[expose] def formatCheckSummary (modCount delivCount : Nat) (confCount? : Option Nat)
+    (implCount awaitCount reqCount auditCount execCount axCount : Nat) : String :=
+  match confCount? with
+  | some confCount =>
+    s!"lean-intent check ok: modules={modCount} deliverables={delivCount} confirmed_answers={confCount} implemented={implCount} awaiting={awaitCount} required_theorems={reqCount} code_audited={auditCount} executed={execCount} axiom_checked={axCount}"
+  | none =>
+    s!"lean-intent check ok: modules={modCount} deliverables={delivCount} confirmation=skipped implemented={implCount} awaiting={awaitCount} required_theorems={reqCount} code_audited={auditCount} executed={execCount} axiom_checked={axCount} (no OwnersLog; pass --require-confirmation to enforce)"
+
 end LeanIntentCLI

@@ -24,7 +24,7 @@ Each part has an owner, and this skill restates none of them:
 - The lean-intent library (https://github.com/rbeauchamp/lean-intent), in whose repository this skill ships, owns the intent record and the proved checks named below; its documentation ([`README.md`](../../README.md), [`SPEC.md`](../../SPEC.md), the document of each feature under `docs/`, and the decision records under `docs/adr/`) is authoritative wherever this skill summarizes it.
 - The project you work in owns how its builds and proofs run, where its files go, how it audits axioms, and what counts as evidence.
 - No checker requires a project to state these results: Regula's issue to enforce them in each project's checks (rbeauchamp/regula#485) was closed as not planned on 2026-10-31, and a project states lean-intent's obligations as theorems of its own.
-  The project's build checks each theorem it states, lean-intent's confirmation check (step 4) checks what it decides, and its required-theorems check (step 4, and Throughout, item 7) refuses, once it reads a value of `LeanIntent.Required`, a deliverable with no `Required` value or with several, any value whose typed `O2`, `O2Run`, `O3`, `O4`, `O5`, blind comparison, or `additional` theorems lie outside Lake's build list, a deferred `O2Run` on an implemented deliverable, or a self-comparison; that any extra shape-dependent theorems beyond those typed fields are listed in `additional`, nothing but your own report shows.
+  The project's build checks each theorem it states, lean-intent's optional confirmation check (step 4) checks what it decides when adopted, and its required-theorems check (step 4, and Throughout, item 7) refuses, once it reads a value of `LeanIntent.Required`, a deliverable with no `Required` value or with several, any value whose typed `O2`, `O2Run`, `O3`, `O4`, `O5`, blind comparison, or `additional` theorems lie outside Lake's build list, a deferred `O2Run` on an implemented deliverable, or a self-comparison; that any extra shape-dependent theorems beyond those typed fields are listed in `additional`, nothing but your own report shows.
 
 ## Terms
 
@@ -62,10 +62,10 @@ Every Lean file of lean-intent is a `module` file, so a project's `module` file 
 
 `lean-intent` ships a thin runnable CLI (`lake exe lean-intent/lean-intent` from a dependent Lake workspace, or `scripts/lean-intent.sh` from an installed plugin checkout) kept outside the pure `LeanIntent` library:
 
-- `lean-intent init [--isolated]` scaffolds a ready-to-build starter specification module or isolated `specification/` sub-package.
+- `lean-intent init [--isolated] [--with-owners-log]` scaffolds a ready-to-build starter specification module or isolated `specification/` sub-package (default omits `OwnersLog` boilerplate and includes `Required` so `init` → `lake build --wfail` → `check` passes cleanly for Git + ADR workflows; pass `--with-owners-log` to opt into an in-Lean `OwnersLog`).
 - `lean-intent render <Decl> [--exact | --checked]` prints `#render_intent` / `#render_intent_exact` / `Confirmation.Read.renderChecked` directly in the project's Lake environment.
-- `lean-intent answer --deliverable <Decl> --target <restatement|consequence:NAME> ...` emits the exact canonical `lean-intent statement 1` block for `OwnersLog`.
-- `lean-intent check [--dir <path>] [--parent <path>] [--exclude-module <Mod>...] [--strict] [--no-awaiting] [--exempt <Exe>...]` runs `Cone`, `CodeAudit`, `Confirmation`, `Implementation`, `Required`, bounded-memory isolated `Execution`, and standard-axiom auditing in one command.
+- `lean-intent answer --deliverable <Decl> --target <restatement|consequence:NAME> ...` emits the exact canonical `lean-intent statement 1` block for projects using an `OwnersLog`.
+- `lean-intent check [--dir <path>] [--parent <path>] [--exclude-module <Mod>...] [--strict] [--no-awaiting] [--require-confirmation] [--exempt <Exe>...]` runs `Cone`, `CodeAudit`, opt-in `Confirmation` (auto-run when an `OwnersLog` is declared in built modules or `--require-confirmation` is passed; skipped otherwise), `Implementation`, `Required`, bounded-memory isolated `Execution`, and standard-axiom auditing in one command.
 
 ## Step 1. From the owner's words to an intent record
 
@@ -84,12 +84,12 @@ Read the full normative procedure before executing Step 3: [references/step-3-an
 
 ## Step 4. The owner confirms their intent, and the agents check the record against it
 
-Measure any external-tool consequences, write plain words last from the finished predicates, have the owner confirm the plain restatement and decide real forks, and record `OwnersLog`, `Deliverable`, `AwaitingImplementation`, and `Required` verified by `Confirmation.Read.check`, `Implementation.Read.check`, and `Required.Read.check` (or `lean-intent check`). Write no implementation until Step 4 is confirmed.
+Measure any external-tool consequences, write plain words last from the finished predicates, have the owner confirm the plain restatement and decide real forks, and record `Deliverable`, `AwaitingImplementation`, and `Required` verified by `Implementation.Read.check` and `Required.Read.check` (or `lean-intent check`). `OwnersLog` / `Confirmation.Read.check` is an optional in-Lean provenance layer: projects using Git + ADRs record confirmation in their committed confirmation/decision documents (keeping `Explanation.restatement := .unconfirmed`), while projects opting into machine-checked in-Lean provenance also declare `OwnersLog` and pass `--require-confirmation` to `lean-intent check`. Write no implementation until Step 4 is confirmed.
 Read the full normative procedure before executing Step 4: [references/step-3-and-4-confirmation.md#step-4-the-owner-confirms-their-intent-and-the-agents-check-the-record-against-it](references/step-3-and-4-confirmation.md#step-4-the-owner-confirms-their-intent-and-the-agents-check-the-record-against-it).
 
 ## Step 5. Write the code and prove it against the specification
 
-Prove `Refines` / `Refines.meets` against the executing constant, re-run cone exclusion and shared-value/effect checks, retire `AwaitingImplementation`, declare `Implementation` or `ImplementationVia` and `Runs`, update `Required`, and verify `Confirmation`, `Implementation`, `Required`, and `Execution` (`check` / `checkStrict`).
+Prove `Refines` / `Refines.meets` against the executing constant, re-run cone exclusion and shared-value/effect checks, retire `AwaitingImplementation`, declare `Implementation` or `ImplementationVia` and `Runs`, update `Required`, and verify `Implementation`, `Required`, `Execution` (`check` / `checkStrict`), and (when using an `OwnersLog`) `Confirmation`.
 Read the full normative procedure before executing Step 5: [references/step-5-and-throughout.md#step-5-write-the-code-and-prove-it-against-the-specification](references/step-5-and-throughout.md#step-5-write-the-code-and-prove-it-against-the-specification).
 
 ## Throughout & Report
