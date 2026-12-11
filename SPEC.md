@@ -47,6 +47,8 @@ The method this library serves, intent-first, ships with it as two agent skills 
 
 Give your coding agent both: Antigravity loads both skills directly via [`plugin.json`](plugin.json); an agent that loads skills from a directory takes each skill's whole folder, its `references/` included; and one that does not reads each `SKILL.md`, which names the reference files beside it that it uses.
 
+To apply the same specification-adequacy and blind-reading discipline when auditing an external Lean 4 repository read-only—without modifying upstream files, adding `lean-intent` as a dependency, or matching `lean-intent`'s pinned Lean toolchain—see [Auditing external Lean specifications](docs/auditing-external-specs.md).
+
 ## Features
 
 - Each feature of the library has a document of its own in [`docs/`](docs/): what the feature gives, the modules that hold it, what of it is complete, what it establishes, its worked examples, and what it trusts. Start with [the intent record](docs/intent-record.md).
