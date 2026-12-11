@@ -62,10 +62,10 @@ Every Lean file of lean-intent is a `module` file, so a project's `module` file 
 
 `lean-intent` ships a thin runnable CLI (`lake exe lean-intent/lean-intent` from a dependent Lake workspace, or `scripts/lean-intent.sh` from an installed plugin checkout) kept outside the pure `LeanIntent` library:
 
-- `lean-intent init [--isolated]` scaffolds a ready-to-build starter specification module or isolated `specification/` sub-package.
+- `lean-intent init [--isolated] [--with-owners-log]` scaffolds a ready-to-build starter specification module or isolated `specification/` sub-package (default omits `OwnersLog` boilerplate and includes `Required` so `init` → `lake build --wfail` → `check` passes cleanly for Git + ADR workflows; pass `--with-owners-log` to opt into an in-Lean `OwnersLog`).
 - `lean-intent render <Decl> [--exact | --checked]` prints `#render_intent` / `#render_intent_exact` / `Confirmation.Read.renderChecked` directly in the project's Lake environment.
-- `lean-intent answer --deliverable <Decl> --target <restatement|consequence:NAME> ...` emits the exact canonical `lean-intent statement 1` block for `OwnersLog`.
-- `lean-intent check [--dir <path>] [--parent <path>] [--exclude-module <Mod>...] [--strict] [--no-awaiting] [--exempt <Exe>...]` runs `Cone`, `CodeAudit`, `Confirmation`, `Implementation`, `Required`, bounded-memory isolated `Execution`, and standard-axiom auditing in one command.
+- `lean-intent answer --deliverable <Decl> --target <restatement|consequence:NAME> ...` emits the exact canonical `lean-intent statement 1` block for projects using an `OwnersLog`.
+- `lean-intent check [--dir <path>] [--parent <path>] [--exclude-module <Mod>...] [--strict] [--no-awaiting] [--require-confirmation] [--exempt <Exe>...]` runs `Cone`, `CodeAudit`, opt-in `Confirmation` (auto-run when an `OwnersLog` is declared in built modules or `--require-confirmation` is passed; skipped otherwise), `Implementation`, `Required`, bounded-memory isolated `Execution`, and standard-axiom auditing in one command.
 
 ## Step 1. From the owner's words to an intent record
 
@@ -84,7 +84,7 @@ Read the full normative procedure before executing Step 3: [references/step-3-an
 
 ## Step 4. The owner confirms their intent, and the agents check the record against it
 
-Measure any external-tool consequences, write plain words last from the finished predicates, have the owner confirm the plain restatement and decide real forks, and record `OwnersLog`, `Deliverable`, `AwaitingImplementation`, and `Required` verified by `Confirmation.Read.check`, `Implementation.Read.check`, and `Required.Read.check` (or `lean-intent check`). Write no implementation until Step 4 is confirmed.
+Measure any external-tool consequences, write plain words last from the finished predicates, have the owner confirm the plain restatement and decide real forks, and record `Deliverable`, `AwaitingImplementation`, and `Required` verified by `Implementation.Read.check` and `Required.Read.check` (or `lean-intent check`). `OwnersLog` / `Confirmation.Read.check` is an optional in-Lean provenance layer: projects using Git + ADRs record confirmation in their committed confirmation/decision documents (keeping `Explanation.restatement := .unconfirmed`), while projects opting into machine-checked in-Lean provenance also declare `OwnersLog` and pass `--require-confirmation` to `lean-intent check`. Write no implementation until Step 4 is confirmed.
 Read the full normative procedure before executing Step 4: [references/step-3-and-4-confirmation.md#step-4-the-owner-confirms-their-intent-and-the-agents-check-the-record-against-it](references/step-3-and-4-confirmation.md#step-4-the-owner-confirms-their-intent-and-the-agents-check-the-record-against-it).
 
 ## Step 5. Write the code and prove it against the specification

@@ -242,20 +242,20 @@ An out-of-tree audit is a point-in-time external review: it checks only the decl
 | Modifies upstream `lakefile` or library dependencies | No | No (lives in `specification/` sub-package) | Yes (`[[require]]` in root `lakefile.toml`) |
 | Works when target pins a different Lean toolchain | Yes | Requires `lean-intent`'s pinned toolchain | Requires `lean-intent`'s pinned toolchain |
 | Machine-checked `O1`–`O5`, `Verdicts`, `OPair`, `Cone` | Manual standalone `example` / `run_cmd` | Automatic goal formers + CI gate | Automatic goal formers + CI gate |
-| Owner confirmation (`OwnersLog` / `Confirmation`) | No | Yes | Yes |
+| Owner confirmation (`OwnersLog` / `Confirmation`) | No | Optional (`--with-owners-log` / `--require-confirmation`) | Optional (`--with-owners-log` / `--require-confirmation`) |
 | Built-module theorem coverage (`Required`) & `CodeAudit` | No | Yes | Yes |
 | Compiled IR reachability from `main` (`Execution`) | No | Yes (`--parent <path>` for parent executables) | Yes |
 
 Move from an out-of-tree audit to full `lean-intent` adoption when you own or maintain the repository (or are collaborating with its maintainers), can align on `lean-intent`'s pinned Lean toolchain ([toolchain compatibility and upgrading](../SPEC.md#toolchain-compatibility-and-upgrading)), and want specification adequacy enforced on every pull request rather than re-audited by hand:
 
 - **Keep the core package dependency-free with `lean-intent init --isolated`:** run `lean-intent init --isolated` (via `scripts/lean-intent.sh` from a `lean-intent` checkout, or `lean-intent` on `PATH`) to scaffold a self-contained `specification/` Lake package that links your parent package automatically without adding `lean-intent` to the parent `lakefile`.
-- **Render, confirm, and enforce all seven post-build gates in CI with `lean-intent check`:** build `specification/`, render plain-English restatements (`render`), record owner confirmation (`answer`) and required-theorem/implementation declarations, and run `lake exe lean-intent check --parent ..` in CI (adding `--exclude-module` / `--exclude-decl` to enforce `Cone`, `--strict` when every non-exempt executable must run a deliverable, and `--no-awaiting` to reject unimplemented placeholders) to enforce `Cone`, `CodeAudit` (when `LeanIntent.Ty.Stands` is imported), `Confirmation`, `Implementation`, `Required`, worker-isolated `Execution`, and standard-axiom auditing in one command:
+- **Render, confirm, and enforce post-build gates in CI with `lean-intent check`:** build `specification/`, render plain-English restatements (`render`), record owner confirmation in Git/ADRs (or opt into in-Lean `OwnersLog` provenance via `lean-intent init --isolated --with-owners-log` and `lean-intent answer`), add `Required` and implementation declarations, and run `lake exe lean-intent check --parent ..` in CI (adding `--exclude-module` / `--exclude-decl` to enforce `Cone`, `--strict` when every non-exempt executable must run a deliverable, `--no-awaiting` to reject unimplemented placeholders, and `--require-confirmation` when enforcing an `OwnersLog`) to verify `Cone`, `CodeAudit` (when `LeanIntent.Ty.Stands` is imported), opt-in `Confirmation`, `Implementation`, `Required`, worker-isolated `Execution`, and standard-axiom auditing in one command:
 
 ```sh
 lean-intent init --isolated
-(cd specification && lake build --wfail && lake exe lean-intent render Specification.Starter.starterExplained)
-# After recording owner confirmation (answer) and Required / implementation declarations:
-(cd specification && lake build --wfail && lake exe lean-intent check --parent ..)
+(cd specification && lake build --wfail && lake exe lean-intent render Specification.Starter.starterExplained && lake exe lean-intent check --parent ..)
+# When opting into in-Lean OwnersLog provenance (init --isolated --with-owners-log + answer):
+(cd specification && lake build --wfail && lake exe lean-intent check --require-confirmation --parent ..)
 ```
 
 See the [full `lean-intent` specification](../SPEC.md), the [Turnkey CLI Reference](../SPEC.md#turnkey-cli-reference), and the [`intent-first` skill](../skills/intent-first/SKILL.md) for the complete end-to-end workflow from intent capture through confirmed specifications and proved implementations.

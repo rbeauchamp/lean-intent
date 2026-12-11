@@ -18,7 +18,7 @@ structure InitOpts where
   dir? : Option String := none
   specLib : String := "Specification"
   project : Ident := Word.of "my-project"
-  owner : Ident := Word.of "owner"
+  ownersLog? : Option Ident := none
   rev : String := "v" ++ cliVersion
   force : Bool := false
   deriving @[expose] DecidableEq
@@ -31,6 +31,7 @@ structure CheckOpts where
   excludeDecls : List Lean.Name := []
   strict : Bool := false
   noAwaiting : Bool := false
+  requireConfirmation : Bool := false
   exempt : List Lean.Name := []
   deriving @[expose] DecidableEq, Repr
 
@@ -73,8 +74,8 @@ inductive Command where
     [ s!"lean-intent {cliVersion} — turnkey CLI for rbeauchamp/lean-intent"
     , ""
     , "Usage:"
-    , "  lean-intent init [--isolated] [--dir <path>] [--spec-lib <Lib>] [--project <id>] [--owner <id>] [--rev <tag>] [--force]"
-    , "  lean-intent check [--dir <path>] [--lib <Lib>...] [--parent <path>] [--exclude-module <Mod>...] [--exclude-decl <Decl>...] [--strict] [--no-awaiting] [--exempt <Exe>...]"
+    , "  lean-intent init [--isolated] [--with-owners-log] [--dir <path>] [--spec-lib <Lib>] [--project <id>] [--owner <id>] [--rev <tag>] [--force]"
+    , "  lean-intent check [--dir <path>] [--lib <Lib>...] [--parent <path>] [--exclude-module <Mod>...] [--exclude-decl <Decl>...] [--strict] [--no-awaiting] [--require-confirmation] [--exempt <Exe>...]"
     , "  lean-intent render <Decl> [--dir <path>] [--lib <Lib>...] [--module <Mod>...] [--exact] [--checked]"
     , "  lean-intent answer --deliverable <Decl> --target <restatement|consequence:NAME> --project <id> --id <id> --date <YYYY-MM-DD> (--words <text> | --ref <location>) --by <principal> [--delegation <id>] --verdict <confirmed|declined> [--dir <path>] [--lib <Lib>...] [--module <Mod>...]"
     , "  lean-intent --version | --help"
@@ -169,38 +170,133 @@ theorem parseDate_valid {raw : String} {d : Date} (_ : parseDate raw = .ok d) :
   else
     .ok raw
 
-@[expose] def parseInitArgs (rest : List String) (opts : InitOpts := {}) : Except String InitOpts :=
+@[expose] def shouldRunConfirmation (requireConfirmation : Bool) (ownersLogCount : Nat) : Bool :=
+  requireConfirmation || ownersLogCount != 0
+
+theorem shouldRunConfirmation_eq_true_iff (requireConfirmation : Bool) (ownersLogCount : Nat) :
+    shouldRunConfirmation requireConfirmation ownersLogCount = true ↔
+      requireConfirmation = true ∨ ownersLogCount ≠ 0 := by
+  simp [shouldRunConfirmation]
+
+theorem shouldRunConfirmation_eq_false_iff (requireConfirmation : Bool) (ownersLogCount : Nat) :
+    shouldRunConfirmation requireConfirmation ownersLogCount = false ↔
+      requireConfirmation = false ∧ ownersLogCount = 0 := by
+  simp [shouldRunConfirmation]
+
+structure InitBuilder where
+  isolated : Bool := false
+  withOwnersLog : Bool := false
+  dir? : Option String := none
+  specLib : String := "Specification"
+  project : Ident := Word.of "my-project"
+  owner? : Option Ident := none
+  rev : String := "v" ++ cliVersion
+  force : Bool := false
+
+@[expose] def parseInitArgs (rest : List String) (b : InitBuilder := {}) : Except String InitOpts :=
   match rest with
-  | [] => .ok opts
-  | "--isolated" :: tl => parseInitArgs tl { opts with isolated := true }
-  | "--force" :: tl => parseInitArgs tl { opts with force := true }
+  | [] =>
+    if b.withOwnersLog then
+      .ok {
+        isolated := b.isolated
+        dir? := b.dir?
+        specLib := b.specLib
+        project := b.project
+        ownersLog? := some (b.owner?.getD (Word.of "owner"))
+        rev := b.rev
+        force := b.force
+      }
+    else if b.owner?.isSome then
+      .error "--owner requires --with-owners-log"
+    else
+      .ok {
+        isolated := b.isolated
+        dir? := b.dir?
+        specLib := b.specLib
+        project := b.project
+        ownersLog? := none
+        rev := b.rev
+        force := b.force
+      }
+  | "--isolated" :: tl => parseInitArgs tl { b with isolated := true }
+  | "--with-owners-log" :: tl => parseInitArgs tl { b with withOwnersLog := true }
+  | "--force" :: tl => parseInitArgs tl { b with force := true }
   | "--dir" :: v :: tl => do
     let d ← parseNonEmpty "--dir" v
-    parseInitArgs tl { opts with dir? := some d }
+    parseInitArgs tl { b with dir? := some d }
   | ["--dir"] => .error "missing value after --dir"
   | "--spec-lib" :: v :: tl => do
     let s ← parseSpecLib v
-    parseInitArgs tl { opts with specLib := s }
+    parseInitArgs tl { b with specLib := s }
   | ["--spec-lib"] => .error "missing value after --spec-lib"
   | "--project" :: v :: tl => do
     let id ← parseIdent "--project" v
-    parseInitArgs tl { opts with project := id }
+    parseInitArgs tl { b with project := id }
   | ["--project"] => .error "missing value after --project"
   | "--owner" :: v :: tl => do
     let id ← parseIdent "--owner" v
-    parseInitArgs tl { opts with owner := id }
+    parseInitArgs tl { b with owner? := some id }
   | ["--owner"] => .error "missing value after --owner"
   | "--rev" :: v :: tl => do
     let r ← parseNonEmpty "--rev" v
-    parseInitArgs tl { opts with rev := r }
+    parseInitArgs tl { b with rev := r }
   | ["--rev"] => .error "missing value after --rev"
   | arg :: _ => .error s!"unknown option for 'init': {arg.quote}"
+
+theorem parseInitArgs_withOwnersLog_mono (rest : List String) (b : InitBuilder) {out : InitOpts}
+    (h : parseInitArgs rest b = .ok out) (hw : b.withOwnersLog = true) :
+    out.ownersLog?.isSome = true := by
+  fun_induction parseInitArgs rest b <;> simp_all [bind, Except.bind]
+  all_goals
+    first
+    | (subst h; rfl)
+    | (split at h
+       · cases h
+       · solve_by_elim)
+
+theorem parseInitArgs_withOwnersLog_cons (tl : List String) (b : InitBuilder) {out : InitOpts}
+    (h : parseInitArgs ("--with-owners-log" :: tl) b = .ok out) :
+    out.ownersLog?.isSome = true :=
+  parseInitArgs_withOwnersLog_mono tl { b with withOwnersLog := true } h rfl
+
+theorem parseInitArgs_default_noOwnersLog (rest : List String) (b : InitBuilder) {out : InitOpts}
+    (h : parseInitArgs rest b = .ok out) (hw : b.withOwnersLog = false)
+    (hnot : "--with-owners-log" ∉ rest) : out.ownersLog? = none := by
+  fun_induction parseInitArgs rest b <;> simp_all [bind, Except.bind]
+  all_goals
+    first
+    | (subst h; rfl)
+    | (split at h
+       · cases h
+       · solve_by_elim)
+
+theorem parseInitArgs_owner_requires_withOwnersLog (rest : List String) (b : InitBuilder)
+    {out : InitOpts} (h : parseInitArgs rest b = .ok out)
+    (hw : b.withOwnersLog = false) (ho : b.owner?.isSome = true)
+    (hnot : "--with-owners-log" ∉ rest) : False := by
+  fun_induction parseInitArgs rest b <;> simp_all [bind, Except.bind]
+  all_goals
+    split at h
+    · cases h
+    · solve_by_elim
+
+theorem parseInitArgs_owner_preserved (rest : List String) (b : InitBuilder) {id : Ident}
+    {out : InitOpts} (h : parseInitArgs rest b = .ok out) (ho : b.owner? = some id)
+    (hnot : "--owner" ∉ rest) : out.ownersLog? = some id := by
+  fun_induction parseInitArgs rest b <;> simp_all [bind, Except.bind]
+  all_goals
+    first
+    | (subst h; rfl)
+    | (split at h
+       · cases h
+       · solve_by_elim)
 
 @[expose] def parseCheckArgs (rest : List String) (opts : CheckOpts := {}) : Except String CheckOpts :=
   match rest with
   | [] => .ok opts
   | "--strict" :: tl => parseCheckArgs tl { opts with strict := true }
   | "--no-awaiting" :: tl => parseCheckArgs tl { opts with noAwaiting := true }
+  | "--require-confirmation" :: tl => parseCheckArgs tl { opts with requireConfirmation := true }
   | "--dir" :: v :: tl => do
     let d ← parseNonEmpty "--dir" v
     parseCheckArgs tl { opts with dir := d }
@@ -226,6 +322,30 @@ theorem parseDate_valid {raw : String} {d : Date} (_ : parseDate raw = .ok d) :
     parseCheckArgs tl { opts with exempt := opts.exempt ++ [n] }
   | ["--exempt"] => .error "missing value after --exempt"
   | arg :: _ => .error s!"unknown option for 'check': {arg.quote}"
+
+theorem parseCheckArgs_requireConfirmation_mono (rest : List String) (opts : CheckOpts)
+    {out : CheckOpts} (h : parseCheckArgs rest opts = .ok out)
+    (hr : opts.requireConfirmation = true) : out.requireConfirmation = true := by
+  fun_induction parseCheckArgs rest opts <;> simp_all [bind, Except.bind]
+  all_goals
+    split at h
+    · cases h
+    · solve_by_elim
+
+theorem parseCheckArgs_requireConfirmation_cons (tl : List String) (opts : CheckOpts)
+    {out : CheckOpts} (h : parseCheckArgs ("--require-confirmation" :: tl) opts = .ok out) :
+    out.requireConfirmation = true :=
+  parseCheckArgs_requireConfirmation_mono tl { opts with requireConfirmation := true } h rfl
+
+theorem parseCheckArgs_requireConfirmation_default (rest : List String) (opts : CheckOpts)
+    {out : CheckOpts} (h : parseCheckArgs rest opts = .ok out)
+    (hr : opts.requireConfirmation = false) (hnot : "--require-confirmation" ∉ rest) :
+    out.requireConfirmation = false := by
+  fun_induction parseCheckArgs rest opts <;> simp_all [bind, Except.bind]
+  all_goals
+    split at h
+    · cases h
+    · solve_by_elim
 
 structure RenderBuilder where
   dir : String := "."

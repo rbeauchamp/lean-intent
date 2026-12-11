@@ -361,9 +361,9 @@ def runInit (opts : InitOpts) : IO UInt32 := do
         , (joinNormalized targetDir ".gitignore", renderGitignoreFile)
         , (joinNormalized targetDir "lakefile.toml",
             renderIsolatedLakefile opts.project.toString opts.specLib opts.rev parentPkg?)
-        , (starterPath, renderStarterModule opts.specLib opts.project opts.owner) ]
+        , (starterPath, renderStarterModule opts.specLib opts.project opts.ownersLog?) ]
     else
-      pure [(starterPath, renderStarterModule opts.specLib opts.project opts.owner)]
+      pure [(starterPath, renderStarterModule opts.specLib opts.project opts.ownersLog?)]
   for (p, _) in files do
     if let some err ← checkInitFile p opts.force then
       IO.eprintln s!"init refused: {err}"
@@ -384,7 +384,12 @@ def runInit (opts : InitOpts) : IO UInt32 := do
     IO.println "Next steps:"
     IO.println s!"  1. Build:  (cd {targetDir} && lake build --wfail)"
     IO.println s!"  2. Render: lean-intent render {opts.specLib}.Starter.starterExplained --dir {targetDir}"
-    IO.println s!"  3. Check:  lean-intent check --dir {targetDir}"
+    match opts.ownersLog? with
+    | some owner =>
+      IO.println s!"  3. Confirm: lean-intent answer --deliverable {opts.specLib}.Starter.starterDeliverable --target restatement --project {opts.project.toString} --id confirm-1 --date 2026-01-01 --words \"Confirmed.\" --by {owner.toString} --verdict confirmed --dir {targetDir}"
+      IO.println s!"  4. Check:  lean-intent check --require-confirmation --dir {targetDir}"
+    | none =>
+      IO.println s!"  3. Check:  lean-intent check --dir {targetDir}"
   else
     IO.println s!"Initialized starter specification module at {starterPath}."
     IO.println ""
@@ -394,7 +399,12 @@ def runInit (opts : InitOpts) : IO UInt32 := do
     IO.println "Next steps:"
     IO.println "  1. Build:  lake build --wfail"
     IO.println s!"  2. Render: lean-intent render {opts.specLib}.Starter.starterExplained --dir {targetDir}"
-    IO.println s!"  3. Check:  lean-intent check --dir {targetDir}"
+    match opts.ownersLog? with
+    | some owner =>
+      IO.println s!"  3. Confirm: lean-intent answer --deliverable {opts.specLib}.Starter.starterDeliverable --target restatement --project {opts.project.toString} --id confirm-1 --date 2026-01-01 --words \"Confirmed.\" --by {owner.toString} --verdict confirmed --dir {targetDir}"
+      IO.println s!"  4. Check:  lean-intent check --require-confirmation --dir {targetDir}"
+    | none =>
+      IO.println s!"  3. Check:  lean-intent check --dir {targetDir}"
   return 0
 
 unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
@@ -418,7 +428,7 @@ unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
   let ctx : Core.Context :=
     { fileName := "<lean-intent-check>", fileMap := default, initHeartbeats := ← IO.getNumHeartbeats }
   let transport := runExecutableChild sysroot searchPath
-  let ((findings, delivCount, confCount, implCount, awaitCount, reqCount, auditCount, execCount, axCount), _) ←
+  let ((findings, delivCount, confCount?, implCount, awaitCount, reqCount, auditCount, execCount, axCount), _) ←
     (Meta.MetaM.run' (do
       let mut allFindings : Array String := #[]
       let delivs ← Confirmation.Read.declaredIn built ``LeanIntent.Deliverable
@@ -447,9 +457,15 @@ unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
             pure (rest.length + 1)
         else
           pure 0
-      let confirmed ← Confirmation.Read.check built
-      for f in confirmed.findings do
-        allFindings := allFindings.push s!"[CONFIRMATION] {formatConfirmationFinding f}"
+      let ownersLogs ← Confirmation.Read.declaredIn built ``LeanIntent.OwnersLog
+      let confCount? ←
+        if shouldRunConfirmation opts.requireConfirmation ownersLogs.size then
+          let confirmed ← Confirmation.Read.check built
+          for f in confirmed.findings do
+            allFindings := allFindings.push s!"[CONFIRMATION] {formatConfirmationFinding f}"
+          pure (some confirmed.counted.length)
+        else
+          pure none
       let implemented ← Implementation.Read.check built
       for f in implemented.findings do
         allFindings := allFindings.push s!"[IMPLEMENTATION] {formatImplementationFinding f}"
@@ -472,12 +488,12 @@ unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
       let (axCount, axErrs) ← auditBuiltAxioms built
       for e in axErrs do
         allFindings := allFindings.push s!"[AXIOMS] {e}"
-      pure (allFindings, delivs.size, confirmed.counted.length, implemented.implementations.length,
+      pure (allFindings, delivs.size, confCount?, implemented.implementations.length,
         implemented.awaiting.length, required.theorems.length, auditCount,
         executed.reached.length, axCount)
-      : Meta.MetaM (Array String × Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat))).toIO ctx { env }
+      : Meta.MetaM (Array String × Nat × Option Nat × Nat × Nat × Nat × Nat × Nat × Nat))).toIO ctx { env }
   if findings.isEmpty then
-    IO.println s!"lean-intent check ok: modules={built.size} deliverables={delivCount} confirmed_answers={confCount} implemented={implCount} awaiting={awaitCount} required_theorems={reqCount} code_audited={auditCount} executed={execCount} axiom_checked={axCount}"
+    IO.println (formatCheckSummary built.size delivCount confCount? implCount awaitCount reqCount auditCount execCount axCount)
     return 0
   for msg in findings do
     IO.eprintln msg
