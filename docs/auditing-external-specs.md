@@ -71,7 +71,7 @@ Even without importing `lean-intent`, you can apply its core adequacy checks ([o
 | `O3` (refutability) | For each property clause `P_i`, prove `∃ w, ¬ P_i w` | A clause no subject can violate is a tautology or inverted guard that enforces nothing |
 | `O4` (progress / non-idleness) | Test whether a no-op step (`fun s => s`), a constant component in a function bundle, or an always-refusing subject (`fun _ => none`, `fun _ => .error ...`, `fun _ => false`) satisfies `Spec` | Proving `Spec noop` demonstrates that the specification permits doing nothing or always refusing |
 | `Verdicts` (degenerate implementations) | Test the type-driven closed family from [degenerate subjects](degenerate-subjects.md) and [interim checks](../skills/intent-first/references/interim-checks.md): empty/default constants (`[]`, `#[]`, `""`, `none`, `0`, `false`, `true`, `default`, nullary constructors, or `∀ c, ¬ Spec (fun _ => c)`), identity (`fun x => x`), and argument/field projections | Proving `Spec degen` gives a kernel-checked counterexample showing the specification admits a trivial shortcut |
-| `Cone` + `AXIOMS` (independence & trust boundary) | Run `#print axioms` and a kernel constant-closure walk over statement closure (`includeProofs := false`) and full proof/runtime closure (`includeProofs := true`) | Surfaces `sorryAx`, custom axioms, `native_decide` (`Lean.ofReduceBool`/`Lean.trustCompiler`), spec-to-implementation circularity, `opaque`/`unsafe`/`partial`, `@[extern]`, and `@[implemented_by]` |
+| `Cone` + `AXIOMS` (independence & trust boundary) | Run `#print axioms` and a kernel constant-closure walk over statement closure (`includeProofs := false`) and full proof/runtime closure (`includeProofs := true`) | Surfaces `sorryAx`, custom axioms, `native_decide` / `decide +native` compiler-trust axioms (`._native.native_decide.ax_*` / `._native.decide.ax_*` on newer Lean 4 releases such as `v4.36.0`, or `Lean.ofReduceBool` / `Lean.trustCompiler` on older Lean 4 releases), spec-to-implementation circularity, `opaque`/`unsafe`/`partial`, `@[extern]`, and `@[implemented_by]` |
 
 ### Checking vacuity, refutability, progress, and degenerate subjects
 
@@ -109,9 +109,9 @@ Run `#print axioms` on every headline theorem first:
 #print axioms TargetPkg.mainTheorem
 ```
 
-A standard Lean proof depends only on a subset of Lean's three axioms (`propext`, `Classical.choice`, `Quot.sound`). Flag any occurrence of `sorryAx`, custom declared `axiom`s, or compiler-trust axioms (`Lean.ofReduceBool`, `Lean.trustCompiler`, introduced by `native_decide`).
+A standard Lean proof depends only on a subset of Lean's three axioms (`propext`, `Classical.choice`, `Quot.sound`). Flag any occurrence of `sorryAx`, custom declared `axiom`s, or compiler-trust axioms introduced by `native_decide` and `decide +native`: per-declaration `._native.native_decide.ax_*` / `._native.decide.ax_*` axioms on newer Lean 4 releases (including `v4.36.0`), or `Lean.ofReduceBool` / `Lean.trustCompiler` on older Lean 4 releases.
 
-Because `#print axioms` alone does not show whether a specification secretly references its own implementation, hides logic behind `opaque`, or swaps out compiled code via `@[implemented_by]` or `@[extern]`, pair it with a compact `run_cmd` constant-closure audit in the same scratch file:
+Because `#print axioms` and `Lean.collectAxioms` alone do not show whether a specification secretly references its own implementation, hides logic behind `opaque`, hides axioms or runtime dependencies inside recursive `partial def` `._unsafe_rec` bodies (which `#print axioms` and `Lean.collectAxioms` do not descend into), or swaps out compiled code via `@[implemented_by]` or `@[extern]`, pair them with a compact `run_cmd` constant-closure audit in the same scratch file:
 
 ```lean
 import Lean
@@ -153,7 +153,7 @@ def auditClosure (root : Name) (includeProofs : Bool := true)
       | some ci =>
         if ci.isAxiom && !stdAxioms.contains n then nonStdAxioms := nonStdAxioms.push n
         if ci.isUnsafe then unsafeDecls := unsafeDecls.push n
-        if ci.isPartial then partialDecls := partialDecls.push n
+        if ci.isPartial && !partialDecls.contains n then partialDecls := partialDecls.push n
         let pushExpr (q : List Name) (e : Expr) : List Name :=
           e.getUsedConstants.foldl (init := q) fun acc c =>
             if visited.contains c then acc else c :: acc
@@ -165,6 +165,12 @@ def auditClosure (root : Name) (includeProofs : Bool := true)
           if includeProofs then queue := pushExpr queue val.value
         | .opaqueInfo val =>
           opaqueDecls := opaqueDecls.push n
+          let unsafeRec := Lean.Compiler.mkUnsafeRecName n
+          if let some uci := env.find? unsafeRec then
+            if includeProofs then
+              if !visited.contains unsafeRec then queue := unsafeRec :: queue
+            else if uci.isPartial && !partialDecls.contains unsafeRec then
+              partialDecls := partialDecls.push unsafeRec
           if includeProofs then queue := pushExpr queue val.value
         | .inductInfo val =>
           for c in val.all ++ val.ctors do
@@ -185,10 +191,10 @@ def auditClosure (root : Name) (includeProofs : Bool := true)
 
 Run `auditClosure` in two complementary modes:
 
-1. **Statement/meaning closure (`includeProofs := false`, passing implementation names in `forbidden`):** inspects the definitions that enter a specification or theorem statement without descending into theorem proofs or opaque bodies—analogous to [cone exclusion](cone-exclusion.md)—to detect specs that circularly reference the implementation (or Lean-generated auxiliary helpers under it), unexpected `opaque` constants, or custom axioms.
-2. **Full proof and runtime closure (`includeProofs := true`):** inspects both the theorem and the executing implementation constant to surface `sorryAx`, custom axioms, compiler-trust axioms, `opaque`, `unsafe`, `partial`, `@[extern]`, and `@[implemented_by]` bindings. Whenever `implBy` reports `(n, target)`, audit `target` separately as well, because compiled code runs `target` instead of the logical definition `n` (and check for `@[csimp]` compiler rewrites in the upstream codebase whenever runtime equivalence matters).
+1. **Statement/meaning closure (`includeProofs := false`, passing implementation names in `forbidden`):** inspects the definitions that enter a specification or theorem statement without descending into theorem proofs, opaque bodies, or recursive `partial def` `._unsafe_rec` bodies—analogous to [cone exclusion](cone-exclusion.md)—to detect specs that circularly reference the implementation (or Lean-generated auxiliary helpers under it), unexpected `opaque` or `partial` constants, or custom axioms.
+2. **Full proof and runtime closure (`includeProofs := true`):** inspects both the theorem and the executing implementation constant to surface `sorryAx`, custom axioms, compiler-trust axioms, `opaque`, `unsafe`, `partial`, `@[extern]`, and `@[implemented_by]` bindings. Because Lean 4 elaborates a recursive `partial def` as an `.opaqueInfo` stub paired with an auxiliary `.defnInfo` named by `Lean.Compiler.mkUnsafeRecName` (`._unsafe_rec`), neither `#print axioms` nor `Lean.collectAxioms` descends into `partial def` `._unsafe_rec` bodies; `auditClosure` with `includeProofs := true` follows `._unsafe_rec` explicitly so `nonStdAxioms`, `partial`, `extern`, `implBy`, `unsafe`, and `forbidden` still catch what lives inside recursive `partial def`s even when `collectAxioms` is empty. Whenever `implBy` reports `(n, target)`, audit `target` separately as well, because compiled code runs `target` instead of the logical definition `n` (and check for `@[csimp]` compiler rewrites in the upstream codebase whenever runtime equivalence matters).
 
-Note that internal `Lean.*` metaprogramming helper names can vary slightly across older Lean 4 releases; if an older upstream toolchain rejects a helper such as `Lean.Compiler.getImplementedBy?` or `Lean.isExtern`, adapt that call to the upstream toolchain's `Lean` headers rather than changing the upstream `lean-toolchain`.
+Note that internal `Lean.*` metaprogramming helper names can vary slightly across older Lean 4 releases; if an older upstream toolchain rejects a helper such as `Lean.Compiler.getImplementedBy?`, `Lean.isExtern`, or `Lean.Compiler.mkUnsafeRecName` (which can be written as `n.mkStr "_unsafe_rec"` on older Lean 4 releases), adapt that call to the upstream toolchain's `Lean` headers rather than changing the upstream `lean-toolchain`.
 
 ## 4. Fresh-session blind formalization of prose claims
 
@@ -222,7 +228,7 @@ example : ∃ f, UpstreamSortSpec f ∧ ¬ BlindSortSpec f :=
 
 Use the comparison and closure outputs to separate actionable findings from noise before contacting upstream maintainers:
 
-- **Soundness, vacuity, or hidden-trust findings:** unsatisfiable hypotheses, non-standard axioms, `sorryAx`, unmentioned `native_decide` compiler axioms, or unsound `@[implemented_by]`/`@[extern]` mismatches. Check the upstream repository's `SECURITY.md` first and report soundness or audit-bypass bugs privately whenever a private vulnerability reporting policy exists.
+- **Soundness, vacuity, or hidden-trust findings:** unsatisfiable hypotheses, non-standard axioms, `sorryAx` (including inside recursive `partial def` `._unsafe_rec` bodies missed by `#print axioms`), unmentioned `native_decide` / `decide +native` compiler-trust axioms (`._native.native_decide.ax_*` / `._native.decide.ax_*` on newer Lean 4 releases, or `Lean.ofReduceBool` / `Lean.trustCompiler` on older releases), or unsound `@[implemented_by]`/`@[extern]` mismatches. Check the upstream repository's `SECURITY.md` first and report soundness or audit-bypass bugs privately whenever a private vulnerability reporting policy exists.
 - **Prose-vs.-theorem specification drift:** the upstream theorem is sound as stated, but weaker than the prose claims (backed by your elaborated `#check` output and a minimal kernel-checked witness satisfying `UpstreamSpec` while violating `BlindSpec`). Report both sides neutrally: either strengthen the theorem or narrow the prose to match what is actually proved.
 - **Proof-to-execution gap:** the theorem proves a property of a simplified model rather than the executing function, or leaves runtime wrappers unlinked. State the exact boundary clearly.
 - **Benign ambiguity or intentional narrowing:** differences where the prose was merely imprecise and the theorem reflects a sensible engineering boundary. Distinguish these clearly from defects so maintainers can prioritize cleanly.
@@ -258,6 +264,6 @@ See the [full `lean-intent` specification](../SPEC.md), the [Turnkey CLI Referen
 Besides Lean's kernel, its three standard axioms (`propext`, `Classical.choice`, `Quot.sound`), and the upstream repository's pinned toolchain, an out-of-tree audit leaves four things outside machine proof:
 
 - **Audit completeness:** a standalone scratch file checks only the claims, witnesses, degenerate families, and declarations the auditor explicitly writes into it, and provides no automated guard against later upstream commits.
-- **Closure-script scope:** `auditClosure` above is an unproved inspection helper (unlike `LeanIntent.Cone.checkRecord`, which proves `checkRecord_eq_ok_iff` and tracks inductive recursors directly); it trusts the upstream toolchain's `Environment.find?`, `Expr.getUsedConstants`, `collectAxioms`, `isExtern`, and `getImplementedBy?` implementations and does not verify compiled binary reachability from `main` (`LeanIntent.Execution`).
+- **Closure-script scope:** `auditClosure` above is an unproved inspection helper (unlike `LeanIntent.Cone.checkRecord`, which proves `checkRecord_eq_ok_iff` and tracks inductive recursors directly); it trusts the upstream toolchain's `Environment.find?`, `Expr.getUsedConstants`, `collectAxioms`, `isExtern`, `getImplementedBy?`, and `mkUnsafeRecName` implementations, relies on its explicit `._unsafe_rec` traversal rather than `#print axioms` or `Lean.collectAxioms` (which do not descend into recursive `partial def` `._unsafe_rec` bodies), and does not verify compiled binary reachability from `main` (`LeanIntent.Execution`).
 - **Blind-reading independence on public repositories:** when the audited repository is already public, prior inclusion in model training data can weaken independence even with local files and network tools closed, and provider-side unreported tools or state remain a trusted assumption ([blind formalization](../skills/intent-first/references/blind-formalization.md)).
 - **External and runtime boundaries:** `@[extern]`, `@[implemented_by]`, `@[csimp]`, foreign libraries, build scripts, and CLI glue lie outside Lean's logical kernel; constant-closure inspection identifies those boundaries so you can inspect or report them rather than proving their runtime behavior.
