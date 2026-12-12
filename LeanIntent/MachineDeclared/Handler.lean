@@ -48,6 +48,15 @@ def standsDecl : MetaM Name := asking do
     | _, _ => none
   | _ => none
 
+inductive SortKind where
+  | prop
+  | type (level : Level)
+
+@[expose] def sortKind? (l : Level) : Option SortKind :=
+  let n := l.normalize
+  if n == Level.zero then some .prop
+  else (decLevel? n).map .type
+
 @[expose] def namesAny (e : Expr) (fs : Array Expr) : Bool :=
   fs.any fun f => match f.fvarId? with | some id => e.containsFVar id | none => false
 

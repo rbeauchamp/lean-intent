@@ -70,14 +70,9 @@ private def collectSlots (e : Expr) : MetaM (List (SlotPath × Expr)) := asking 
   else
     return [(.here, e.cleanupAnnotations)]
 
-private def isSortPos (e : Expr) : MetaM Bool := asking do
-  match ← whnf e with
-  | .sort l => return l.normalize != Level.zero
-  | _ => return false
-
 private def isTypeSort (e : Expr) : MetaM Bool := asking do
   match ← whnf e with
-  | .sort l => return (MachineDeclared.decLevel? l.normalize).isSome
+  | .sort l => return (MachineDeclared.sortKind? l matches some (.type _))
   | _ => return false
 
 private def detectReachable (fs : Array Expr) (plainTypes : Array Nat)
@@ -167,7 +162,10 @@ def readSchema (indVal : InductiveVal) (us : List Level) (as : Array Expr) : Met
   let some c := indVal.ctors.head? | fail "it has no constructor"
   let instIndTy ← instantiateForall (indVal.type.instantiateLevelParams indVal.levelParams us) as
   let resSort ← match ← whnf instIndTy with
-    | .sort l => pure l.normalize
+    | .sort l =>
+      match MachineDeclared.sortKind? l with
+      | some (.type _) => pure l.normalize
+      | _ => fail "it does not live in a `Type` universe"
     | _ => fail "it does not live in a `Type` universe"
   let info ← getConstInfoCtor c
   let type ← instantiateForall (info.type.instantiateLevelParams info.levelParams us) as
@@ -183,31 +181,57 @@ def readSchema (indVal : InductiveVal) (us : List Level) (as : Array Expr) : Met
       let fTy ← inferType f
       let .sort fSort ← whnf (← inferType fTy)
         | fail s!"field {idx} does not live in a sort"
-      if fSort.normalize == Level.zero then
-        continue
-      if ← isSortPos fTy then
-        hasTypeOrFam := true
-        if ← isTypeSort fTy then
+      match MachineDeclared.sortKind? fSort with
+      | some .prop => continue
+      | some (.type _) => pure ()
+      | none =>
+        fail s!"field {idx} lives in a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
+      let fTyW ← whnf fTy
+      if let .sort l := fTyW then
+        match MachineDeclared.sortKind? l with
+        | some (.type _) =>
+          hasTypeOrFam := true
           plainTypes := plainTypes.push idx
-        continue
+          continue
+        | some .prop => pure ()
+        | none =>
+          fail s!"field {idx} is a carried `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
       let (isFam, opSpec?) ← forallTelescopeReducing fTy fun args ret => do
         if args.isEmpty then
           return (false, none)
-        if ← isSortPos ret then
-          return (true, none)
         let mut nonPropArgCount := 0
         let mut argIsProp : Array Bool := #[]
         for arg in args do
-          let isP := !(← isSortPos (← inferType (← inferType arg)))
-          argIsProp := argIsProp.push isP
-          if !isP then
+          let .sort argSort ← whnf (← inferType (← inferType arg))
+            | fail s!"field {idx} has an argument whose type does not live in a sort"
+          match MachineDeclared.sortKind? argSort with
+          | some .prop =>
+            argIsProp := argIsProp.push true
+          | some (.type _) =>
+            argIsProp := argIsProp.push false
             nonPropArgCount := nonPropArgCount + 1
+          | none =>
+            fail s!"field {idx} takes an argument in a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
+        if let .sort l := ← whnf ret then
+          match MachineDeclared.sortKind? l with
+          | some (.type _) => return (true, none)
+          | some .prop => pure ()
+          | none =>
+            fail s!"field {idx} is a type family returning a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
+        let rawSlots ← collectSlots ret
+        let mut validSlots : Array (SlotPath × Expr) := #[]
+        for (slotPath, slotTy) in rawSlots do
+          let .sort slotSort ← whnf (← inferType slotTy)
+            | fail s!"field {idx} has a return slot whose type does not live in a sort"
+          match MachineDeclared.sortKind? slotSort with
+          | some .prop => continue
+          | some (.type _) => validSlots := validSlots.push (slotPath, slotTy)
+          | none =>
+            fail s!"field {idx} returns a value in a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
         if nonPropArgCount == 0 then
           return (false, none)
-        let rawSlots ← collectSlots ret
         let mut slotSpecs : Array OpSlotSpec := #[]
-        for (slotPath, slotTy) in rawSlots do
-          unless ← isSortPos (← inferType slotTy) do continue
+        for (slotPath, slotTy) in validSlots do
           let canConst := !MachineDeclared.namesAny slotTy args
           let mut ignorable : Array Nat := #[]
           let mut returnable : Array Nat := #[]
@@ -237,7 +261,7 @@ def readSchema (indVal : InductiveVal) (us : List Level) (as : Array Expr) : Met
       if isFam then
         hasTypeOrFam := true
       else
-        let isFn := (← whnf fTy).isForall
+        let isFn := fTyW.isForall
         nonTypes := nonTypes.push (idx, fTy.cleanupAnnotations, isFn)
         if let some sp := opSpec? then
           opSpecs := opSpecs.push sp
@@ -584,9 +608,9 @@ def mkCoveredStructure (declName : Name) : CommandElabM Unit := askingIn fun env
       withNewBinderInfos (xs.filterMap fun x => x.fvarId?.map (·, .implicit)) do
         let wLevel ← match ← whnf body with
           | .sort l =>
-            match MachineDeclared.decLevel? l.normalize with
-            | some w => pure w
-            | none =>
+            match MachineDeclared.sortKind? l with
+            | some (.type w) => pure w
+            | _ =>
               throwError "LeanIntent.CoveredStructure: `{.ofConstName declName}` is not covered: it does not live in a `Type` universe"
           | _ =>
             throwError "LeanIntent.CoveredStructure: `{.ofConstName declName}` is not covered: it does not live in a `Type` universe"

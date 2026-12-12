@@ -195,30 +195,35 @@ def readSpecWith (indVal : InductiveVal) (us : List Level) (as : Array Expr)
       let fTy ← inferType f
       let .sort fSort ← whnf (← inferType fTy)
         | fail s!"field {idx} does not live in a sort"
-      if fSort.normalize == Level.zero then
-        continue
+      match MachineDeclared.sortKind? fSort with
+      | some .prop => continue
+      | some (.type _) => pure ()
+      | none =>
+        fail s!"field {idx} lives in a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
       let fTyW ← whnf fTy
       if let .sort l := fTyW then
-        if (MachineDeclared.decLevel? l.normalize).isSome then
+        match MachineDeclared.sortKind? l with
+        | some (.type _) =>
           plainTypeIdxs := plainTypeIdxs.push idx
-        else if l.normalize == Level.zero then
+        | some .prop =>
           nonTypeFields := nonTypeFields.push (idx, fTy.cleanupAnnotations, false)
-        else
+        | none =>
           fail "a carried state type lives in a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
       else
         let isTypeFam ← forallTelescopeReducing fTy fun args ret => do
           if args.isEmpty then return (0, none)
           match ← whnf ret with
           | .sort l =>
-            if (MachineDeclared.decLevel? l.normalize).isSome then
+            match MachineDeclared.sortKind? l with
+            | some (.type _) =>
               if h1 : args.size = 1 then
                 let dom ← inferType args[0]
                 return (1, some dom.cleanupAnnotations)
               else
                 return (1, none)
-            else if l.normalize == Level.zero then
+            | some .prop =>
               return (0, none)
-            else
+            | none =>
               return (2, none)
           | _ => return (0, none)
         if isTypeFam.1 == 1 then
@@ -226,6 +231,10 @@ def readSpecWith (indVal : InductiveVal) (us : List Level) (as : Array Expr)
             | fail "a carried type-family field takes more than one index argument"
           if MachineDeclared.namesAny dom fs then
             fail "the index type of a carried type-family field names a field"
+          let .sort domSort ← whnf (← inferType dom)
+            | fail "the index type of a carried type-family field does not live in a sort"
+          if (MachineDeclared.sortKind? domSort).isNone then
+            fail "the index type of a carried type-family field lives in a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
           famTypeFields := famTypeFields.push (idx, dom)
         else if isTypeFam.1 == 2 then
           fail "a carried type-family field returns a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
@@ -243,8 +252,12 @@ def readSpecWith (indVal : InductiveVal) (us : List Level) (as : Array Expr)
         fail s!"its {what} type is a sort, which has no code"
       let .sort s ← whnf (← inferType ty)
         | fail s!"its {what} type is not a type of `Type`"
-      if checkType0 && s.normalize != Level.one then
-        fail s!"its {what} type is not a type of `Type`"
+      if checkType0 then
+        if s.normalize != Level.one then
+          fail s!"its {what} type is not a type of `Type`"
+      else
+        unless MachineDeclared.sortKind? s matches some (.type _) do
+          fail s!"its {what} type is not a type of `Type`"
       return s
     if !famTypeFields.isEmpty then
       let #[(famIdx, domTy)] := famTypeFields
@@ -377,7 +390,7 @@ def readSpecWith (indVal : InductiveVal) (us : List Level) (as : Array Expr)
       let keyedStateTy := Expr.forallE `k domTy (mkApp famFVar (.bvar 0)) .default
       let .sort keyedSort ← whnf (← inferType keyedStateTy)
         | fail "its keyed state type does not live in a `Type` universe"
-      unless (MachineDeclared.decLevel? keyedSort.normalize).isSome do
+      unless MachineDeclared.sortKind? keyedSort matches some (.type _) do
         fail "its keyed state type lives in a `Sort` universe that may instantiate outside `Type`"
       let mut keyedInit? : Option Nat := none
       for (idx, fTy, _) in nonTypeFields do
@@ -846,6 +859,13 @@ def checkAttestation (ctor : Name) (ci : ConstantInfo) : MetaM (Option String ×
     let as := α'.getAppArgs
     unless as.size == indVal.numParams do
       return ← fail "the type is not a structure applied to its parameters"
+    let instIndTy ← instantiateForall (indVal.type.instantiateLevelParams indVal.levelParams us) as
+    match ← whnf instIndTy with
+    | .sort l =>
+      unless MachineDeclared.sortKind? l matches some (.type _) do
+        return ← fail "the type does not live in a `Type` universe"
+    | _ =>
+      return ← fail "the type does not live in a `Type` universe"
     let some ctorName := indVal.ctors.head?
       | return ← fail s!"the handler does not cover `{T}`: it has no constructor"
     let spec ← try readSpec indVal us as
@@ -902,9 +922,9 @@ def mkCoveredBehaviour (declName : Name) : CommandElabM Unit := askingIn fun env
       withNewBinderInfos (xs.filterMap fun x => x.fvarId?.map (·, .implicit)) do
         let wLevel ← match ← whnf body with
           | .sort l =>
-            match MachineDeclared.decLevel? l.normalize with
-            | some w => pure w
-            | none =>
+            match MachineDeclared.sortKind? l with
+            | some (.type w) => pure w
+            | _ =>
               throwError "LeanIntent.CoveredBehaviour: `{.ofConstName declName}` is not covered: it does not live in a `Type` universe"
           | _ =>
             throwError "LeanIntent.CoveredBehaviour: `{.ofConstName declName}` is not covered: it does not live in a `Type` universe"
