@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-Two verification readers bridge compiled Lean/Lake artifacts into pure proved decision procedures: `LeanIntent/Execution/Code.lean` identifies which compiler-generated IR declarations count as an implementation's compiled code, and `LeanIntent/Required/ModuleName.lean` decodes module names printed by `lake query --json`. Both rely on exact Lean v4.36.0 source properties that must be re-verified on toolchain upgrades (#80).
+Two verification readers bridge compiled Lean/Lake artifacts into pure proved decision procedures: `LeanIntent/Execution/Code.lean` identifies which compiler-generated IR declarations count as an implementation's compiled code, and `LeanIntent/Required/ModuleName.lean` decodes module names and Lake package identifiers printed by `lake query --json`. Both rely on exact Lean v4.36.0 source properties that must be re-verified on toolchain upgrades (#80).
 
 ## Decision
 
@@ -21,7 +21,7 @@ Two verification readers bridge compiled Lean/Lake artifacts into pure proved de
   - Lifted lambdas from inlined `c`: reached only when callers inline `c`.
   - Specializations `c._at_.caller.spec_i` (`Lean/Compiler/LCNF/Specialize.lean`, lines 30 and 315–318): origin metadata lives in a module-private compiler cache that `lean-intent` does not read (remedy: `@[nospecialize]`, `Lean/Compiler/LCNF/SpecInfo.lean` lines 197–198).
 
-### Closed-form ASCII module-name decoding (`LeanIntent/Required/ModuleName.lean`)
+### Closed-form ASCII module-name and package-ID decoding (`LeanIntent/Required/ModuleName.lean`)
 
 - `Required.moduleName?` accepts only dot-separated segments where each segment begins with an ASCII letter followed by ASCII letters, digits, `_`, or `'`, and fails on every other string.
 - `Required.packageId?` extends the same closed ASCII segment discipline with `'-'` (`isPackagePart`, accepting hyphenated Lake package names such as `lean-intent` while rejecting empty strings, guillemets, whitespace, and non-ASCII characters), proved exact (`packageId?_eq_some_iff`), non-empty (`packageId?_ne_empty`), character-bounded (`packageId?_chars`), and injective (`packageId?_inj`), for decoding `ModuleSetup.package?` strings from `lake query --json +<Module>:setup` via `Required.Read.queryPackage` (while projects using Lake's API or package names outside this closed ASCII form pass `Required.lakePackageId pkg`, i.e., `pkg.id?`, directly).
