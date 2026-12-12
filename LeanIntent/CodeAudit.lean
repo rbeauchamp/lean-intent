@@ -419,7 +419,7 @@ def audit (first : Name) (rest : List Name) : MetaM Outcome := askingIn fun env 
         "no instance of `LeanIntent.HasCode`, `LeanIntent.Covered`, `LeanIntent.CoveredMachine`, `LeanIntent.CoveredBehaviour` or `LeanIntent.CoveredStructure` declared among the dependencies depends on it"
       else s!"the instances that depend on it: {", ".intercalate (f.carriers.toList.map fun (c, ty) => s!"{c} : {ty}")}"
     let what := match f.type? with
-      | some ty => s!"to the types (abstracted over their enclosing binders) {ty} with a code or isomorphism the deriving handler does not write from their declarations"
+      | some ty => s!"to the types (abstracted over their enclosing binders) {ty} with a code, isomorphism, behaviour, or schema the deriving handler does not write from their declarations"
       | none => "in a form the deriving handler does not write"
     s!"{f.decl} applies the private constructor of `{f.stands}` {what}: {f.why}; {carried}"
   match o.refusal? with

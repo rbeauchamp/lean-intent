@@ -75,6 +75,11 @@ private def isSortPos (e : Expr) : MetaM Bool := asking do
   | .sort l => return l.normalize != Level.zero
   | _ => return false
 
+private def isTypeSort (e : Expr) : MetaM Bool := asking do
+  match ← whnf e with
+  | .sort l => return (MachineDeclared.decLevel? l.normalize).isSome
+  | _ => return false
+
 private def detectReachable (fs : Array Expr) (plainTypes : Array Nat)
     (nonTypes : Array (Nat × Expr × Bool)) : MetaM (Option ReachableKind) := asking do
   let mut found : Array ReachableKind := #[]
@@ -97,43 +102,43 @@ private def detectReachable (fs : Array Expr) (plainTypes : Array Nat)
       match bW with
       | .forallE _ iTy c _ =>
         if c.hasLooseBVars then continue
-        unless ← isSortPos (← inferType iTy) do continue
+        unless ← isTypeSort (← inferType iTy) do continue
         let cW ← whnf c
         if ← isDefEqNoAssign cW sFVar then
           mooreStepCands := mooreStepCands.push (idx, true)
         else if let some (x, y) := cW.app2? ``Prod then
           if ← isDefEqNoAssign y sFVar then
-            if ← isSortPos (← inferType x) then
+            if ← isTypeSort (← inferType x) then
               mealyCands := mealyCands.push (idx, false, false)
           else if ← isDefEqNoAssign x sFVar then
-            if ← isSortPos (← inferType y) then
+            if ← isTypeSort (← inferType y) then
               mealyCands := mealyCands.push (idx, true, false)
         else if let some (x, y) := cW.app2? ``PProd then
           if ← isDefEqNoAssign y sFVar then
-            if ← isSortPos (← inferType x) then
+            if ← isTypeSort (← inferType x) then
               mealyCands := mealyCands.push (idx, false, true)
           else if ← isDefEqNoAssign x sFVar then
-            if ← isSortPos (← inferType y) then
+            if ← isTypeSort (← inferType y) then
               mealyCands := mealyCands.push (idx, true, true)
       | _ =>
         if ← isDefEqNoAssign bW sFVar then
           mooreStepCands := mooreStepCands.push (idx, false)
         else if let some (x, y) := bW.app2? ``Prod then
           if ← isDefEqNoAssign y sFVar then
-            if ← isSortPos (← inferType x) then
+            if ← isTypeSort (← inferType x) then
               autoMealyCands := autoMealyCands.push (idx, false, false)
           else if ← isDefEqNoAssign x sFVar then
-            if ← isSortPos (← inferType y) then
+            if ← isTypeSort (← inferType y) then
               autoMealyCands := autoMealyCands.push (idx, true, false)
         else if let some (x, y) := bW.app2? ``PProd then
           if ← isDefEqNoAssign y sFVar then
-            if ← isSortPos (← inferType x) then
+            if ← isTypeSort (← inferType x) then
               autoMealyCands := autoMealyCands.push (idx, false, true)
           else if ← isDefEqNoAssign x sFVar then
-            if ← isSortPos (← inferType y) then
+            if ← isTypeSort (← inferType y) then
               autoMealyCands := autoMealyCands.push (idx, true, true)
         else
-          if ← isSortPos (← inferType bW) then
+          if ← isTypeSort (← inferType bW) then
             obsCands := obsCands.push idx
     let totalSteps := mealyCands.size + autoMealyCands.size + mooreStepCands.size
     if totalSteps != 1 then continue
@@ -182,7 +187,8 @@ def readSchema (indVal : InductiveVal) (us : List Level) (as : Array Expr) : Met
         continue
       if ← isSortPos fTy then
         hasTypeOrFam := true
-        plainTypes := plainTypes.push idx
+        if ← isTypeSort fTy then
+          plainTypes := plainTypes.push idx
         continue
       let (isFam, opSpec?) ← forallTelescopeReducing fTy fun args ret => do
         if args.isEmpty then
@@ -548,7 +554,8 @@ def checkAttestation (ctor : Name) (ci : ConstantInfo) : MetaM (Option String ×
     let bad? ← forallTelescope ctorType fun fs _ => do
       let ctorVal := mkAppN (mkConst ctorName us) (as ++ fs)
       for chk in expectedSchema.checks do
-        let expected ← buildCheckProp expectedSchema chk fs
+        let expected ← try buildCheckProp expectedSchema chk fs
+          catch ex => return some (← ex.toMessageData.toString)
         let lhs := mkApp2 holdsExpr (toCheckExpr chk) ctorVal
         unless ← kernelEq lhs expected do
           return some s!"its predicate does not match the declaration's check on `{ctorName}` applied to its fields"
@@ -607,13 +614,14 @@ def mkCoveredStructure (declName : Name) : CommandElabM Unit := askingIn fun env
                 for j in [0:fids.size] do
                   if let (some fid, some rep) := (fids[j]?, subProjs[j]?) then
                     cur := cur.replaceFVar fid rep
-                return (cur, fSort == mkSort Level.zero)
-              if !isPropField then
-                let pName := act (instName ++ Name.mkSimple s!"field{idx}")
-                Declared.addFunLevels pName keptParams (xs.push w) ty (Expr.proj declName idx w) false
-                subProjs := subProjs.push (mkAppN (mkConst pName keptUs) (xs.push w))
-              else
-                subProjs := subProjs.push (Expr.proj declName idx w)
+                let isProp := match fSort with
+                  | .sort l => l.normalize == Level.zero
+                  | _ => false
+                return (cur, isProp)
+              let pName := act (instName ++ Name.mkSimple s!"field{idx}")
+              Declared.addFunLevels pName keptParams (xs.push w) ty
+                (Expr.proj declName idx w) isPropField
+              subProjs := subProjs.push (mkAppN (mkConst pName keptUs) (xs.push w))
             let motive := Expr.lam `b (mkConst ``Bool) (mkSort Level.zero) .default
             let mut bodyExpr := Lean.mkConst ``False
             for chk in schema.checks.reverse do

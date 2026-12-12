@@ -199,29 +199,36 @@ def readSpecWith (indVal : InductiveVal) (us : List Level) (as : Array Expr)
         continue
       let fTyW ← whnf fTy
       if let .sort l := fTyW then
-        if l.normalize != Level.zero then
+        if (MachineDeclared.decLevel? l.normalize).isSome then
           plainTypeIdxs := plainTypeIdxs.push idx
-        else
+        else if l.normalize == Level.zero then
           nonTypeFields := nonTypeFields.push (idx, fTy.cleanupAnnotations, false)
+        else
+          fail "a carried state type lives in a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
       else
         let isTypeFam ← forallTelescopeReducing fTy fun args ret => do
-          if args.isEmpty then return (false, none)
+          if args.isEmpty then return (0, none)
           match ← whnf ret with
           | .sort l =>
-            if l.normalize != Level.zero then
+            if (MachineDeclared.decLevel? l.normalize).isSome then
               if h1 : args.size = 1 then
                 let dom ← inferType args[0]
-                return (true, some dom.cleanupAnnotations)
+                return (1, some dom.cleanupAnnotations)
               else
-                return (true, none)
-            else return (false, none)
-          | _ => return (false, none)
-        if isTypeFam.1 then
+                return (1, none)
+            else if l.normalize == Level.zero then
+              return (0, none)
+            else
+              return (2, none)
+          | _ => return (0, none)
+        if isTypeFam.1 == 1 then
           let some dom := isTypeFam.2
             | fail "a carried type-family field takes more than one index argument"
           if MachineDeclared.namesAny dom fs then
             fail "the index type of a carried type-family field names a field"
           famTypeFields := famTypeFields.push (idx, dom)
+        else if isTypeFam.1 == 2 then
+          fail "a carried type-family field returns a `Sort` universe that may instantiate to `Prop`, not a `Type` universe"
         else
           let isFn := fTyW.isForall
           nonTypeFields := nonTypeFields.push (idx, fTy.cleanupAnnotations, isFn)
@@ -368,6 +375,10 @@ def readSpecWith (indVal : InductiveVal) (us : List Level) (as : Array Expr)
             outSorts
           }
       let keyedStateTy := Expr.forallE `k domTy (mkApp famFVar (.bvar 0)) .default
+      let .sort keyedSort ← whnf (← inferType keyedStateTy)
+        | fail "its keyed state type does not live in a `Type` universe"
+      unless (MachineDeclared.decLevel? keyedSort.normalize).isSome do
+        fail "its keyed state type lives in a `Sort` universe that may instantiate outside `Type`"
       let mut keyedInit? : Option Nat := none
       for (idx, fTy, _) in nonTypeFields do
         if ← isDefEqNoAssign fTy keyedStateTy then
@@ -847,25 +858,17 @@ def checkAttestation (ctor : Name) (ci : ConstantInfo) : MetaM (Option String ×
       return ← fail "Lean's kernel does not find its behaviour shape to be the one the declaration fixes"
     let ctorInfo ← getConstInfoCtor ctorName
     let ctorType ← instantiateForall (ctorInfo.type.instantiateLevelParams ctorInfo.levelParams us) as
-    let ok ← forallTelescope ctorType fun fs _ => do
-      let expected ← buildBehaviourExpr spec fs
+    let bad? ← forallTelescope ctorType fun fs _ => do
+      let expected ← try buildBehaviourExpr spec fs
+        catch ex => return some (← ex.toMessageData.toString)
       let lhs := mkApp obsExpr (mkAppN (mkConst ctorName us) (as ++ fs))
-      kernelEq lhs expected
-    unless ok do
-      return ← fail s!"its reading does not agree with the canonical behaviour on `{ctorName}` applied to its fields"
+      if ← kernelEq lhs expected then
+        return none
+      else
+        return some s!"its reading does not agree with the canonical behaviour on `{ctorName}` applied to its fields"
+    if let some why := bad? then
+      return ← fail why
     return (some ty, none)
-
-private def neededFields (spec : BehaviourSpec) : Array Nat :=
-  let sIdxs := match spec.stateForm with
-    | .plain ss is => ss ++ is
-    | .keyed f _ i => #[f, i]
-    | .phased f i => #[f, i]
-  let tIdxs := match spec.transForm with
-    | .mealy s .. => #[s]
-    | .moore s _ _ _ _ os => #[s] ++ os.map (·.1)
-    | .autoMealy s .. => #[s]
-    | .autoMoore s _ _ os => #[s] ++ os.map (·.1)
-  (sIdxs ++ tIdxs).foldl (fun acc x => if acc.contains x then acc else acc.push x) #[]
 
 def mkCoveredBehaviour (declName : Name) : CommandElabM Unit := askingIn fun env loaded => do
   let indVal ← getConstInfoInduct declName
@@ -914,33 +917,30 @@ def mkCoveredBehaviour (declName : Name) : CommandElabM Unit := askingIn fun env
         let ctorInfo ← getConstInfoCtor ctorName
         let ctorType ← instantiateForall
           (ctorInfo.type.instantiateLevelParams ctorInfo.levelParams us) xs
-        let needed := neededFields spec
         let emitAll (instBinders : Array Expr) (sc : Expr) : TermElabM Unit := do
           if (← synthInstance? (mkApp (mkConst ``CoveredBehaviour [wLevel]) W)).isSome then
             throwError "LeanIntent.CoveredBehaviour: `{.ofConstName declName}` is already covered by `CoveredBehaviour`"
           withLocalDeclD `w W fun w => do
             let numFields ← forallTelescope ctorType fun fs _ => pure fs.size
-            let mut projVals : Array Expr := #[]
             let mut subProjs : Array Expr := #[]
             for idx in [0:numFields] do
-              let ty ← forallTelescope ctorType fun fs _ => do
+              let (ty, isPropField) ← forallTelescope ctorType fun fs _ => do
                 let fTy ← inferType (fs[idx]?.getD (mkConst ``Unit))
+                let fSort ← whnf (← inferType fTy)
                 let fids := fs.extract 0 idx
                 let mut cur := fTy
                 for j in [0:fids.size] do
                   if let (some fid, some rep) := (fids[j]?, subProjs[j]?) then
                     cur := cur.replaceFVar fid rep
-                return cur
-              if needed.contains idx then
-                let pName := act (instName ++ Name.mkSimple s!"field{idx}")
-                Declared.addFunLevels pName keptParams (xs.push w) ty (Expr.proj declName idx w) false
-                let pApp := mkAppN (mkConst pName keptUs) (xs.push w)
-                projVals := projVals.push pApp
-                subProjs := subProjs.push pApp
-              else
-                projVals := projVals.push (Expr.proj declName idx w)
-                subProjs := subProjs.push (Expr.proj declName idx w)
-            let obsBody ← buildBehaviourExpr spec projVals
+                let isProp := match fSort with
+                  | .sort l => l.normalize == Level.zero
+                  | _ => false
+                return (cur, isProp)
+              let pName := act (instName ++ Name.mkSimple s!"field{idx}")
+              Declared.addFunLevels pName keptParams (xs.push w) ty
+                (Expr.proj declName idx w) isPropField
+              subProjs := subProjs.push (mkAppN (mkConst pName keptUs) (xs.push w))
+            let obsBody ← buildBehaviourExpr spec subProjs
             Declared.addFunLevels obsName keptParams (xs.push w) obsTy obsBody false
           let obsApp := mkAppN (mkConst obsName keptUs) xs
           Declared.addFunLevels standsName keptParams xs
