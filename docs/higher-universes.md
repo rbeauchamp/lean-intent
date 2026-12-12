@@ -48,7 +48,7 @@ A higher-universe `structure` `W : Type w` that has no covered behavioural readi
 
 ## What remains refused
 
-Types outside all four covered classes (`Covered`, `CoveredMachine`, `CoveredBehaviour`, `CoveredStructure`) are still visibly refused: plain higher-universe `inductive` types not declared as a `structure`, recursive/mutual/indexed/unsafe higher-universe structures, higher-universe structures with no operation field or whose operations all depend on every argument with no matching return type (such as `structure FamilyOnly where Carrier : Nat → Type; init : (n : Nat) → Carrier n`), and `Type 0` structures not eligible for `HasCode`.
+Types outside all four covered classes (`Covered`, `CoveredMachine`, `CoveredBehaviour`, `CoveredStructure`) are still visibly refused: plain higher-universe `inductive` types not declared as a `structure`, recursive/mutual/indexed/unsafe higher-universe structures, structures whose result sort, carried types, type-family domains/codomains, fields, or operation arguments/return slots live in a universe-polymorphic `Sort u` that may instantiate to `Prop` (`MachineDeclared.sortKind?`), higher-universe structures with no operation field or whose operations all depend on every argument with no matching return type (such as `structure FamilyOnly where Carrier : Nat → Type; init : (n : Nat) → Carrier n`), and `Type 0` structures not eligible for `HasCode`.
 
 ## Worked examples
 
