@@ -5,6 +5,7 @@ import Lake.Load.Package
 import LeanIntent.CodeAudit
 import LeanIntent.Execution.Lake
 import LeanIntent.Execution.Read
+import LeanIntent.Required.Lake
 import LeanIntent.Required.Read
 import LeanIntentCLI.Format
 import LeanIntentCLI.Scaffold
@@ -472,7 +473,7 @@ unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
       if opts.noAwaiting then
         for (d, v, reason) in implemented.awaiting do
           allFindings := allFindings.push s!"[IMPLEMENTATION] deliverable {d} still awaits implementation ({v}): {reason}"
-      let required ← Required.Read.check built
+      let required ← Required.Read.check built (Required.lakePackageId specPkg)
       for f in required.findings do
         allFindings := allFindings.push s!"[REQUIRED] {formatRequiredFinding f}"
       if opts.noAwaiting then

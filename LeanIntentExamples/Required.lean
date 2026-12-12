@@ -1,6 +1,7 @@
 module
 
 public import LeanIntent.Required
+public import LeanIntent.Required.ModuleName
 public import LeanIntentExamples.Implementation
 import all Init.Prelude
 
@@ -245,6 +246,106 @@ theorem notTheorem_refused :
     findings built [deliverable] [implementation]
       [{ entry with o2 := .other ⟨`LeanIntentExamples.Sorting, ``sort⟩ }] =
       [.notTheorem ``sortingRequired ``sort `LeanIntentExamples.Sorting] := by
+  decide +kernel
+
+@[expose] def depDeliverable : DeliverableEntry :=
+  ⟨`DepPkg.Spec, `depDeliverable, some `depRecord⟩
+
+@[expose] def depImplementation : ImplEntry :=
+  ⟨`DepPkg.Impl, `depImplementation, some `depDeliverable⟩
+
+@[expose] def depEntry : Entry :=
+  { entry with
+      name := `depRequired
+      module := `DepPkg.Required
+      deliverable := some `depDeliverable }
+
+theorem otherPackage_passed_over :
+    findingsInPackage (some "my-proj") built
+        [⟨some "my-proj", deliverable⟩, ⟨some "dep-pkg", depDeliverable⟩]
+        [⟨some "my-proj", implementation⟩, ⟨some "dep-pkg", depImplementation⟩]
+        [⟨some "my-proj", entry⟩, ⟨some "dep-pkg", depEntry⟩] = [] ∧
+      (reportInPackage (some "my-proj") built
+        [⟨some "my-proj", deliverable⟩, ⟨some "dep-pkg", depDeliverable⟩]
+        [⟨some "my-proj", implementation⟩, ⟨some "dep-pkg", depImplementation⟩]
+        [⟨some "my-proj", entry⟩, ⟨some "dep-pkg", depEntry⟩]).theorems =
+        (report built [deliverable] [implementation] [entry]).theorems := by
+  decide +kernel
+
+theorem otherPackage_does_not_oblige_project :
+    findingsInPackage (some "my-proj") built
+      [⟨some "my-proj", { deliverable with module := `LeanIntentExamples.Scratch }⟩,
+        ⟨some "dep-pkg", depDeliverable⟩]
+      [⟨some "my-proj", implementation⟩, ⟨some "dep-pkg", depImplementation⟩]
+      [⟨some "dep-pkg", depEntry⟩] = [] := by
+  decide +kernel
+
+theorem samePackage_unbuilt_refused :
+    findingsInPackage (some "my-proj") built
+      [⟨some "my-proj", deliverable⟩]
+      [⟨some "my-proj", implementation⟩]
+      [⟨some "my-proj", entry⟩, ⟨some "my-proj", scratchValue⟩] =
+      [.several ``sortingDeliverable [``sortingRequired, `scratchRequired],
+        .requiredUnbuilt `scratchRequired `LeanIntentExamples.Scratch,
+        .unbuilt `scratchRequired `scratch_narrower `LeanIntentExamples.Scratch] := by
+  decide +kernel
+
+theorem unpackaged_scratch_refused :
+    findingsInPackage (some "my-proj") built
+      [⟨some "my-proj", deliverable⟩, ⟨none, { other with module := `LeanIntentExamples.Scratch }⟩]
+      [⟨some "my-proj", implementation⟩,
+        ⟨none, { implementation with name := `scratchImpl, module := `LeanIntentExamples.Scratch }⟩]
+      [⟨some "my-proj", entry⟩, ⟨none, scratchValue⟩] =
+      [.several ``sortingDeliverable [``sortingRequired, `scratchRequired],
+        .deliverableUnbuilt `otherDeliverable `LeanIntentExamples.Scratch,
+        .undeclared `otherDeliverable,
+        .implementationUnbuilt `scratchImpl `LeanIntentExamples.Scratch,
+        .requiredUnbuilt `scratchRequired `LeanIntentExamples.Scratch,
+        .unbuilt `scratchRequired `scratch_narrower `LeanIntentExamples.Scratch] := by
+  decide +kernel
+
+theorem crossPackage_required_untied_refused :
+    findingsInPackage (some "my-proj") built
+      [⟨some "my-proj", deliverable⟩, ⟨some "dep-pkg", depDeliverable⟩]
+      [⟨some "my-proj", implementation⟩]
+      [⟨some "my-proj", entry⟩,
+        ⟨some "my-proj", { entry with name := `myDepRequired, deliverable := some `depDeliverable }⟩] =
+      [.untied `myDepRequired] := by
+  decide +kernel
+
+theorem builtPackages_admitted :
+    checkBuiltPackages (some "my-proj")
+      [(`LeanIntentExamples.Sorting, some "my-proj"),
+        (`LeanIntentExamples.Required, some "my-proj")] = .ok () := by
+  rfl
+
+theorem builtPackages_mismatch_refused :
+    checkBuiltPackages (some "my-proj")
+      [(`LeanIntentExamples.Sorting, some "my-proj"),
+        (`DepPkg.Spec, some "dep-pkg")] =
+      .error (.modulePackageMismatch `DepPkg.Spec "my-proj" (some "dep-pkg")) := by
+  rfl
+
+theorem builtPackages_unpackaged_refused :
+    checkBuiltPackages (some "my-proj")
+      [(`LeanIntentExamples.Scratch, none)] =
+      .error (.modulePackageMismatch `LeanIntentExamples.Scratch "my-proj" none) := by
+  rfl
+
+theorem builtPackages_empty_refused :
+    checkBuiltPackages (some "my-proj") [] = .error (.emptyBuilt "my-proj") := by
+  rfl
+
+theorem packageId_hyphen_accepted :
+    packageId? "lean-intent" = some "lean-intent" := by
+  decide +kernel
+
+theorem packageId_empty_refused :
+    packageId? "" = none := by
+  decide +kernel
+
+theorem packageId_guillemet_refused :
+    packageId? "«lean-intent»" = none := by
   decide +kernel
 
 end LeanIntentExamples.Required

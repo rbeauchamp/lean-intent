@@ -69,6 +69,10 @@ theorem mem_dotParts {c : Char} {cs : List Char} (h : c ∈ cs) :
   | [] => false
   | c :: cs => c.isAlpha && cs.all fun c => c.isAlphanum || c == '_' || c == '\''
 
+@[expose] def isPackagePart : List Char → Bool
+  | [] => false
+  | c :: cs => c.isAlpha && cs.all fun c => c.isAlphanum || c == '_' || c == '-' || c == '\''
+
 @[expose] def nameOf (ps : List (List Char)) : Lean.Name :=
   ps.foldl (fun n p => .str n (String.ofList p)) .anonymous
 
@@ -89,9 +93,12 @@ theorem partsOf_nameOf (ps : List (List Char)) : partsOf (nameOf ps) = ps := by
 @[expose] def moduleName? (s : String) : Option Lean.Name :=
   if (dotParts s.toList).all isPart then some (nameOf (dotParts s.toList)) else none
 
+@[expose] def packageId? (s : String) : Option String :=
+  if (dotParts s.toList).all isPackagePart then some s else none
+
 section
 
-variable {s t : String} {n : Lean.Name}
+variable {s t id : String} {n : Lean.Name}
 
 theorem moduleName?_parts (h : moduleName? s = some n) : partsOf n = dotParts s.toList := by
   unfold moduleName? at h
@@ -125,6 +132,45 @@ theorem moduleName?_chars (h : moduleName? s = some n) {c : Char} (hc : c ∈ s.
         · exact .inr (.inl ha)
         · exact .inr (.inr (.inl hu))
         · exact .inr (.inr (.inr hq))
+
+theorem packageId?_eq_some_iff :
+    packageId? s = some id ↔ id = s ∧ (dotParts s.toList).all isPackagePart = true := by
+  unfold packageId?
+  split
+  · rename_i hall
+    simp only [Option.some.injEq, hall, and_true]
+    exact eq_comm
+  · rename_i hnot
+    simp [hnot]
+
+theorem packageId?_inj (hs : packageId? s = some id) (ht : packageId? t = some id) : s = t := by
+  have hs' := (packageId?_eq_some_iff.mp hs).1
+  have ht' := (packageId?_eq_some_iff.mp ht).1
+  exact hs'.symm.trans ht'
+
+theorem packageId?_ne_empty (h : packageId? s = some id) : id ≠ "" := by
+  obtain ⟨rfl, hall⟩ := packageId?_eq_some_iff.mp h
+  intro hempty
+  subst hempty
+  simp [dotParts, isPackagePart] at hall
+
+theorem packageId?_chars (h : packageId? s = some id) {c : Char} (hc : c ∈ id.toList) :
+    c = '.' ∨ c.isAlphanum = true ∨ c = '_' ∨ c = '-' ∨ c = '\'' := by
+  obtain ⟨rfl, hall⟩ := packageId?_eq_some_iff.mp h
+  rcases mem_dotParts hc with hd | ⟨p, hp, hcp⟩
+  · exact .inl hd
+  · have hpart := List.all_eq_true.mp hall p hp
+    match p, hpart, hcp with
+    | d :: ds, hpart, hcp =>
+      simp only [isPackagePart, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
+        beq_iff_eq] at hpart
+      rcases List.mem_cons.mp hcp with rfl | hcd
+      · exact .inr (.inl (by simp [Char.isAlphanum, hpart.1]))
+      · rcases hpart.2 c hcd with ((ha | hu) | hh) | hq
+        · exact .inr (.inl ha)
+        · exact .inr (.inr (.inl hu))
+        · exact .inr (.inr (.inr (.inl hh)))
+        · exact .inr (.inr (.inr (.inr hq)))
 
 end
 
