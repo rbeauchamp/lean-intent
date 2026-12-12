@@ -34,10 +34,25 @@ def standsDecl : MetaM Name := asking do
     some "`LeanIntent.Machine` is covered by the library itself, through the identity"
   else none
 
+@[expose] def levelParamNames : Level → List Name
+  | .zero | .mvar _ => []
+  | .succ l => levelParamNames l
+  | .max l₁ l₂ | .imax l₁ l₂ => levelParamNames l₁ ++ levelParamNames l₂
+  | .param n => [n]
+
+@[expose] def decLevel? : Level → Option Level
+  | .succ l => some l
+  | .max l₁ l₂ =>
+    match decLevel? l₁, decLevel? l₂ with
+    | some a, some b => some (Level.max a b).normalize
+    | _, _ => none
+  | _ => none
+
 @[expose] def namesAny (e : Expr) (fs : Array Expr) : Bool :=
   fs.any fun f => match f.fvarId? with | some id => e.containsFVar id | none => false
 
-def readRoles (indVal : InductiveVal) (us : List Level) (as : Array Expr) : MetaM Roles := asking do
+def readRolesWith (indVal : InductiveVal) (us : List Level) (as : Array Expr)
+    (checkType0 : Bool) : MetaM (Roles × Level × Level × Level) := asking do
   let fail {α : Type} (why : String) : MetaM α :=
     throwError "LeanIntent.CoveredMachine: `{.ofConstName indVal.name}` is not covered: {why}"
   let some c := indVal.ctors.head? | fail "it has no constructor"
@@ -46,35 +61,50 @@ def readRoles (indVal : InductiveVal) (us : List Level) (as : Array Expr) : Meta
   forallTelescope type fun fs _ => do
     let #[mem, f1, f2] := fs
       | fail "its constructor does not have exactly three fields: a memory type, an initial memory and a step"
-    unless ← Declared.isType0 (← inferType mem) do
+    let .sort memSort ← whnf (← inferType mem)
+      | fail "its first field is not a type of `Type`, the memory"
+    if checkType0 && memSort.normalize != Level.one then
       fail "its first field is not a type of `Type`, the memory"
-    let step? (t : Expr) : MetaM (Option (Expr × Expr)) := do
-      let .forallE _ a b _ ← whnfR t | return none
-      unless a.cleanupAnnotations == mem && !b.hasLooseBVars do return none
-      let .forallE _ i c _ ← whnfR b | return none
+    let isMem (e : Expr) : MetaM Bool := withNewMCtxDepth <| isDefEq e mem
+    let step? (t : Expr) : MetaM (Option (Expr × Expr × Level × Level)) := do
+      let .forallE _ a b _ ← whnf t | return none
+      unless (← isMem a) && !b.hasLooseBVars do return none
+      let .forallE _ i c _ ← whnf b | return none
       if c.hasLooseBVars then return none
-      let c ← whnfR c
+      let c ← whnf c
       let some (o, m') := c.app2? ``Prod | return none
-      unless m' == mem do return none
+      unless ← isMem m' do return none
       let i := i.cleanupAnnotations
+      let o := o.cleanupAnnotations
       if namesAny i fs || namesAny o fs then
         fail "the input or output type of its step names a field"
-      unless ← Declared.isType0 (← inferType i) do fail "its input type is not a type of `Type`"
-      unless ← Declared.isType0 (← inferType o) do fail "its output type is not a type of `Type`"
-      return some (i, o)
+      let .sort inSort ← whnf (← inferType i)
+        | fail "its input type is not a type of `Type`"
+      let .sort outSort ← whnf (← inferType o)
+        | fail "its output type is not a type of `Type`"
+      if checkType0 && inSort.normalize != Level.one then
+        fail "its input type is not a type of `Type`"
+      if checkType0 && outSort.normalize != Level.one then
+        fail "its output type is not a type of `Type`"
+      return some (i, o, inSort, outSort)
     let t1 := (← inferType f1).cleanupAnnotations
     let t2 := (← inferType f2).cleanupAnnotations
-    if (← whnfR t1) == mem then
-      let some (i, o) ← step? t2
+    if ← isMem t1 then
+      let some (i, o, inSort, outSort) ← step? t2
         | fail "its third field is not a step `memory → input → output × memory`"
-      return { memory := 0, initial := 1, step := 2, input := i, output := o }
-    if (← whnfR t2) == mem then
-      let some (i, o) ← step? t1
+      return ({ memory := 0, initial := 1, step := 2, input := i, output := o },
+        memSort, inSort, outSort)
+    if ← isMem t2 then
+      let some (i, o, inSort, outSort) ← step? t1
         | fail "its second field is not a step `memory → input → output × memory`"
-      return { memory := 0, initial := 2, step := 1, input := i, output := o }
+      return ({ memory := 0, initial := 2, step := 1, input := i, output := o },
+        memSort, inSort, outSort)
     fail "neither of its last two fields has the memory's type, the initial memory"
 
-def mkIso (indVal : InductiveVal) (us : List Level) (as : Array Expr) (r : Roles)
+def readRoles (indVal : InductiveVal) (us : List Level) (as : Array Expr) : MetaM Roles := asking do
+  return (← readRolesWith indVal us as true).1
+
+def mkIso (indVal : InductiveVal) (us keptUs : List Level) (as : Array Expr) (r : Roles)
     (memProj initProj stepProj : Name) : MetaM Expr := asking do
   let some ctorName := indVal.ctors.head?
     | throwError "LeanIntent.CoveredMachine: `{.ofConstName indVal.name}` has no constructor"
@@ -83,7 +113,7 @@ def mkIso (indVal : InductiveVal) (us : List Level) (as : Array Expr) (r : Roles
   let O := r.output
   let machine := mkApp2 (mkConst ``Machine) I O
   let toFn ← withLocalDeclD `w W fun w => do
-    let get (projFn : Name) := mkAppN (mkConst projFn) (as.push w)
+    let get (projFn : Name) := mkAppN (mkConst projFn keptUs) (as.push w)
     mkLambdaFVars #[w] (mkApp5 (mkConst ``Machine.mk) I O (get memProj) (get initProj)
       (get stepProj))
   let invFn ← withLocalDeclD `x machine fun x => do
@@ -119,11 +149,20 @@ def checkAttestation (ctor : Name) (ci : ConstantInfo) : MetaM (Option String ×
       | fail "the type is not a structure applied to its parameters"
     if let some why := refusal? env loaded indVal then
       return ← fail s!"the handler does not cover `{T}`: {why}"
-    unless us.all (·.normalize == Level.zero) do
-      return ← fail "the type is not taken at universe level zero"
+    unless us.length == indVal.levelParams.length do
+      return ← fail "the type's universe levels do not match its declaration"
+    unless us.all fun u => (levelParamNames u).all fun p => v.levelParams.contains p do
+      return ← fail "the type names a universe parameter not declared by the attestation"
     let as := α'.getAppArgs
     unless as.size == indVal.numParams do
       return ← fail "the type is not a structure applied to its parameters"
+    let instType ← instantiateForall (indVal.type.instantiateLevelParams indVal.levelParams us) as
+    match ← whnf instType with
+    | .sort l =>
+      unless l.normalize == Level.ofNat 2 do
+        return ← fail "the type does not live in `Type 1`"
+    | _ =>
+      return ← fail "the type does not live in `Type 1`"
     let some ctorName := indVal.ctors.head?
       | return ← fail s!"the handler does not cover `{T}`: it has no constructor"
     let roles ← try readRoles indVal us as
@@ -167,7 +206,19 @@ def mkCoveredMachine (declName : Name) : CommandElabM Unit := askingIn fun env l
   let instName := act instName
   let ctor ← liftTermElabM standsDecl
   liftTermElabM do
-    let us := indVal.levelParams.map fun _ => Level.zero
+    let usAll := indVal.levelParams.map Level.param
+    let typeAll := indVal.type.instantiateLevelParams indVal.levelParams usAll
+    let constrained ← forallBoundedTelescope typeAll indVal.numParams fun xs body => do
+      let resSort ← match ← whnf body with
+        | .sort l => pure l
+        | _ =>
+          throwError "LeanIntent.CoveredMachine: `{.ofConstName declName}` is not covered: it does not live in `Type 1`"
+      let (_, memSort, inSort, outSort) ← readRolesWith indVal usAll xs false
+      return levelParamNames resSort ++ levelParamNames memSort ++
+        levelParamNames inSort ++ levelParamNames outSort
+    let keptParams := indVal.levelParams.filter fun u => !constrained.contains u
+    let keptUs := keptParams.map Level.param
+    let us := indVal.levelParams.map fun u => if constrained.contains u then Level.zero else Level.param u
     let type := indVal.type.instantiateLevelParams indVal.levelParams us
     forallBoundedTelescope type indVal.numParams fun xs body => do
       withNewBinderInfos (xs.filterMap fun x => x.fvarId?.map (·, .implicit)) do
@@ -186,24 +237,26 @@ def mkCoveredMachine (declName : Name) : CommandElabM Unit := askingIn fun env l
             if (← synthInstance? (mkApp (mkConst ``CoveredMachine) W)).isSome then
               throwError "LeanIntent.CoveredMachine: `{.ofConstName declName}` is already covered as a machine"
             withLocalDeclD `w W fun w => do
-              let memApp := mkAppN (mkConst memName) (xs.push w)
-              Declared.addFun memName (xs.push w) (mkSort Level.one)
+              let memApp := mkAppN (mkConst memName keptUs) (xs.push w)
+              Declared.addFunLevels memName keptParams (xs.push w) (mkSort Level.one)
                 (Expr.proj declName roles.memory w) false
-              Declared.addFun initName (xs.push w) memApp
+              Declared.addFunLevels initName keptParams (xs.push w) memApp
                 (Expr.proj declName roles.initial w) false
               let stepTy := Expr.forallE .anonymous memApp
                 (Expr.forallE .anonymous I
                   (mkApp2 (mkConst ``Prod [Level.zero, Level.zero]) O memApp) .default) .default
-              Declared.addFun stepName (xs.push w) stepTy
+              Declared.addFunLevels stepName keptParams (xs.push w) stepTy
                 (Expr.proj declName roles.step w) false
-            Declared.addFun isoName xs (mkApp3 (mkConst ``MachineIso) W I O)
-              (← mkIso indVal us xs roles memName initName stepName) false
-            let isoApp := mkAppN (mkConst isoName) xs
-            Declared.addFun standsName xs (mkApp4 (mkConst ``Machine.Stands) W I O isoApp)
+            Declared.addFunLevels isoName keptParams xs (mkApp3 (mkConst ``MachineIso) W I O)
+              (← mkIso indVal us keptUs xs roles memName initName stepName) false
+            let isoApp := mkAppN (mkConst isoName keptUs) xs
+            Declared.addFunLevels standsName keptParams xs
+              (mkApp4 (mkConst ``Machine.Stands) W I O isoApp)
               (mkApp4 (mkConst ctor) W I O isoApp) true
-            Declared.addFun instName (xs ++ #[iI, iO]) (mkApp (mkConst ``CoveredMachine) W)
+            Declared.addFunLevels instName keptParams (xs ++ #[iI, iO])
+              (mkApp (mkConst ``CoveredMachine) W)
               (mkAppN (mkConst ``CoveredMachine.mk)
-                #[W, I, O, iI, iO, isoApp, mkAppN (mkConst standsName) xs]) false
+                #[W, I, O, iI, iO, isoApp, mkAppN (mkConst standsName keptUs) xs]) false
         addInstance instName .global (prio := 1000)
   let (_, why?) ← liftTermElabM <| withoutExporting do
     checkAttestation ctor (← getConstInfo standsName)
