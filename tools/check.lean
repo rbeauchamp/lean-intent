@@ -2829,7 +2829,7 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   return errs ++ checkProcess env compiled ++ importErrs ++ codes ++ commentErrs ++ regulaErrs ++ toolLoads
 
 def checkUsage : String :=
-  "usage: lean --run tools/check.lean [--base-ref <ref>] | --tests | --loads <file> <libDir> <out> | --comments [<file>]"
+  "usage: lean --run tools/check.lean [--base-ref <ref>] | --list-forbidden-tests | --tests | --loads <file> <libDir> <out> | --comments [<file>]"
 
 def parseCheckArgs (args : List String) : Except String CheckOpts :=
   go args {}
@@ -2846,27 +2846,57 @@ where
     | arg :: _ =>
       throw s!"unknown option or argument {arg.quote}\n{checkUsage}"
 
+inductive MainCommand where
+  | listForbiddenTests
+  | loads (file libDir out : String)
+  | comments (file? : Option String)
+  | check (opts : CheckOpts)
+
+def parseMainArgs (args : List String) : Except String MainCommand :=
+  match args with
+  | ["--list-forbidden-tests"] => .ok .listForbiddenTests
+  | ["--tests"] => .ok .listForbiddenTests
+  | ["--loads", file, libDir, out] => .ok (.loads file libDir out)
+  | ["--comments"] => .ok (.comments none)
+  | ["--comments", file] => .ok (.comments (some file))
+  | _ =>
+    match parseCheckArgs args with
+    | .ok opts => .ok (.check opts)
+    | .error e => .error e
+
+theorem parseMainArgs_listForbiddenTests_iff (args : List String) :
+    parseMainArgs args = .ok .listForbiddenTests ↔
+      args = ["--list-forbidden-tests"] ∨ args = ["--tests"] := by
+  constructor
+  · intro h
+    unfold parseMainArgs at h
+    split at h
+    · exact .inl rfl
+    · exact .inr rfl
+    · cases h
+    · cases h
+    · cases h
+    · cases hc : parseCheckArgs args <;> simp [hc] at h
+  · rintro (rfl | rfl) <;> simp [parseMainArgs]
+
 end Check
 
 public unsafe def main (args : List String) : IO UInt32 := do
-  match args with
-  | ["--tests"] =>
+  let cmd ← match Check.parseMainArgs args with
+    | .ok c => pure c
+    | .error e => throw <| IO.userError e
+  match cmd with
+  | .listForbiddenTests =>
     for t in ← Check.projectTests do
       IO.println t
     return 0
-  | ["--loads", file, libDir, out] =>
+  | .loads file libDir out =>
     Check.fileLoads file libDir out
     return 0
-  | ["--comments"] =>
-    Check.listComments none
+  | .comments file? =>
+    Check.listComments file?
     return 0
-  | ["--comments", file] =>
-    Check.listComments (some file)
-    return 0
-  | _ =>
-    let opts ← match Check.parseCheckArgs args with
-      | .ok o => pure o
-      | .error e => throw <| IO.userError e
+  | .check opts =>
     let errs ← Check.check opts
     for e in errs do
       IO.println s!"[{e.rule}] {e.message}"

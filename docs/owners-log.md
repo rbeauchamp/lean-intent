@@ -64,5 +64,5 @@ Whether an answer's authority traces back to a declared owner within the scope o
 
 ## What is trusted
 
-- That a statement of the owners' log is true: that its author made it, on its date, as its source says. The log records where each statement came from, and review of the change that commits it checks that, unless the project also signs it. The grammar fixes only what the statement says.
+- That a statement of the owners' log is true: that its author made it, on its date, as its source says. The log records where each statement came from, and review of the change that commits it checks that, unless the project also signs it. Synthesizing, editing, summarizing, carrying forward onto a changed `revisionText`, or re-dating an owner-attributed statement (`by <owner>` / `as owner`) to satisfy `Confirmation.Read.check` is strictly forbidden (see [the confirmation check](confirmation.md#the-rules-for-what-changes-after-an-answer)). The grammar fixes only what the statement says.
 - That a display shows the lines of a statement's text as its line feeds break them. A printed text holds no character that moves, erases, breaks or reorders a line, but characters that look alike stay alike, so two names a reader cannot tell apart may be different names.
