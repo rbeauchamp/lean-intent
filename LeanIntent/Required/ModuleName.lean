@@ -73,19 +73,6 @@ theorem mem_dotParts {c : Char} {cs : List Char} (h : c ∈ cs) :
   | [] => false
   | c :: cs => c.isAlpha && cs.all fun c => c.isAlphanum || c == '_' || c == '-' || c == '\''
 
-theorem isPackagePart_of_isPart {p : List Char} (h : isPart p = true) :
-    isPackagePart p = true := by
-  cases p with
-  | nil => simp [isPart] at h
-  | cons c cs =>
-    simp only [isPart, isPackagePart, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
-      beq_iff_eq] at h ⊢
-    refine ⟨h.1, fun d hd => ?_⟩
-    rcases h.2 d hd with (ha | hu) | hq
-    · exact .inl (.inl (.inl ha))
-    · exact .inl (.inl (.inr hu))
-    · exact .inr hq
-
 @[expose] def nameOf (ps : List (List Char)) : Lean.Name :=
   ps.foldl (fun n p => .str n (String.ofList p)) .anonymous
 
@@ -106,14 +93,8 @@ theorem partsOf_nameOf (ps : List (List Char)) : partsOf (nameOf ps) = ps := by
 @[expose] def moduleName? (s : String) : Option Lean.Name :=
   if (dotParts s.toList).all isPart then some (nameOf (dotParts s.toList)) else none
 
-@[expose] def packageName? (s : String) : Option Lean.Name :=
-  if (dotParts s.toList).all isPackagePart then some (nameOf (dotParts s.toList)) else none
-
-@[expose] def packageIdOf (n : Lean.Name) : String :=
-  String.ofList (dotJoin (partsOf n))
-
 @[expose] def packageId? (s : String) : Option String :=
-  (packageName? s).map packageIdOf
+  if (dotParts s.toList).all isPackagePart then some s else none
 
 section
 
@@ -152,61 +133,12 @@ theorem moduleName?_chars (h : moduleName? s = some n) {c : Char} (hc : c ∈ s.
         · exact .inr (.inr (.inl hu))
         · exact .inr (.inr (.inr hq))
 
-theorem packageName?_parts (h : packageName? s = some n) : partsOf n = dotParts s.toList := by
-  unfold packageName? at h
-  split at h
-  · rw [← Option.some.inj h, partsOf_nameOf]
-  · exact absurd h (by simp)
-
-theorem packageName?_isPackagePart (h : packageName? s = some n) :
-    ∀ p ∈ dotParts s.toList, isPackagePart p = true := by
-  unfold packageName? at h
-  split at h
-  · rename_i hall; exact List.all_eq_true.mp hall
-  · exact absurd h (by simp)
-
-theorem packageName?_inj (hs : packageName? s = some n) (ht : packageName? t = some n) :
-    s = t := by
-  apply String.toList_injective
-  rw [← dotJoin_dotParts s.toList, ← dotJoin_dotParts t.toList, ← packageName?_parts hs,
-    ← packageName?_parts ht]
-
-theorem packageName?_chars (h : packageName? s = some n) {c : Char} (hc : c ∈ s.toList) :
-    c = '.' ∨ c.isAlphanum = true ∨ c = '_' ∨ c = '-' ∨ c = '\'' := by
-  rcases mem_dotParts hc with hd | ⟨p, hp, hcp⟩
-  · exact .inl hd
-  · have hpart := packageName?_isPackagePart h p hp
-    match p, hpart, hcp with
-    | d :: ds, hpart, hcp =>
-      simp only [isPackagePart, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
-        beq_iff_eq] at hpart
-      rcases List.mem_cons.mp hcp with rfl | hcd
-      · exact .inr (.inl (by simp [Char.isAlphanum, hpart.1]))
-      · rcases hpart.2 c hcd with ((ha | hu) | hh) | hq
-        · exact .inr (.inl ha)
-        · exact .inr (.inr (.inl hu))
-        · exact .inr (.inr (.inr (.inl hh)))
-        · exact .inr (.inr (.inr (.inr hq)))
-
-theorem packageName?_of_moduleName? (h : moduleName? s = some n) : packageName? s = some n := by
-  have hall : (dotParts s.toList).all isPackagePart = true :=
-    List.all_eq_true.mpr fun p hp => isPackagePart_of_isPart (moduleName?_isPart h p hp)
-  unfold moduleName? at h
-  split at h
-  · simp [packageName?, hall, Option.some.inj h]
-  · exact absurd h (by simp)
-
-theorem packageIdOf_packageName? (h : packageName? s = some n) : packageIdOf n = s := by
-  unfold packageIdOf
-  rw [packageName?_parts h, dotJoin_dotParts, String.ofList_toList]
-
 theorem packageId?_eq_some_iff :
     packageId? s = some id ↔ id = s ∧ (dotParts s.toList).all isPackagePart = true := by
-  unfold packageId? packageName?
+  unfold packageId?
   split
   · rename_i hall
-    simp only [Option.map_some, Option.some.injEq, hall, and_true]
-    rw [packageIdOf, partsOf_nameOf, dotJoin_dotParts, String.ofList_toList]
+    simp only [Option.some.injEq, hall, and_true]
     exact eq_comm
   · rename_i hnot
     simp [hnot]
@@ -225,7 +157,20 @@ theorem packageId?_ne_empty (h : packageId? s = some id) : id ≠ "" := by
 theorem packageId?_chars (h : packageId? s = some id) {c : Char} (hc : c ∈ id.toList) :
     c = '.' ∨ c.isAlphanum = true ∨ c = '_' ∨ c = '-' ∨ c = '\'' := by
   obtain ⟨rfl, hall⟩ := packageId?_eq_some_iff.mp h
-  exact packageName?_chars (n := nameOf (dotParts id.toList)) (by simp [packageName?, hall]) hc
+  rcases mem_dotParts hc with hd | ⟨p, hp, hcp⟩
+  · exact .inl hd
+  · have hpart := List.all_eq_true.mp hall p hp
+    match p, hpart, hcp with
+    | d :: ds, hpart, hcp =>
+      simp only [isPackagePart, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true,
+        beq_iff_eq] at hpart
+      rcases List.mem_cons.mp hcp with rfl | hcd
+      · exact .inr (.inl (by simp [Char.isAlphanum, hpart.1]))
+      · rcases hpart.2 c hcd with ((ha | hu) | hh) | hq
+        · exact .inr (.inl ha)
+        · exact .inr (.inr (.inl hu))
+        · exact .inr (.inr (.inr (.inl hh)))
+        · exact .inr (.inr (.inr (.inr hq)))
 
 end
 
