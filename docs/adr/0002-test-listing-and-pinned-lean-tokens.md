@@ -1,4 +1,4 @@
-# ADR-0002: Test listing (`--tests`), subprocess isolation, and pinned Lean v4.36.0 token audit
+# ADR-0002: Forbidden-test listing (`--list-forbidden-tests` / `--tests`), subprocess isolation, and pinned Lean v4.36.0 token audit
 
 ## Status
 
@@ -6,13 +6,13 @@ Accepted
 
 ## Context
 
-`lean-intent` forbids tests as correctness evidence (`.no-mistakes.yaml`, `test.tests_as_evidence.policy: forbid`). A test is code whose verdict comes from running code on chosen inputs rather than from a proof or type-check over every input. The validation pipeline needs a deterministic listing of every test command in the repository (`lean --run tools/check.lean --tests`), returning empty output with exit `0` when none exist and failing loudly whenever a file cannot be analyzed.
+`lean-intent` forbids tests as correctness evidence (`test_policy: forbid`; `.no-mistakes.yaml`, `test.tests_as_evidence.policy: forbid`). A test is code whose verdict comes from running code on chosen inputs rather than from a proof or type-check over every input. The validation pipeline needs a deterministic read-only listing of every forbidden test command in the repository (`lean --run tools/check.lean --list-forbidden-tests`, with backward-compatible alias `--tests` retained for `.no-mistakes.yaml` `list_command` historical base-commit comparisons and CI, proved equivalent by `Check.parseMainArgs_listForbiddenTests_iff`), returning empty stdout with exit `0` when none exist and failing loudly whenever a file cannot be analyzed. Despite its legacy `--tests` flag name, this mode is strictly a forbidden-test lister enforcing zero tests — never a test runner or self-check suite.
 
 ## Decision
 
 ### Pinned Lean release and token classification (`testsLean := "4.36.0"`)
 
-`--tests` refuses to run under any Lean release other than `testsLean` (`"4.36.0"`), because its token classification is audited directly from that release's elaborators and token table:
+`--list-forbidden-tests` (alias `--tests`) refuses to run under any Lean release other than `testsLean` (`"4.36.0"`), because its token classification is audited directly from that release's elaborators and token table:
 
 - **Audit provenance (v4.34.1 → v4.35.0 → v4.36.0)**: the classification was read from Lean 4.34.1, from 4.35.0 and again from 4.36.0. Lean 4.35.0's token table (with `Lean`, `Lake`, and `Std` imported) contains the same 29 tokens starting with `#` followed by a letter as 4.34.1. Across `Lean.Elab`, `Lean.Meta`, `Std`, and `Lake`, calls to `evalTerm`, `evalExpr`, `evalConst`, and `Meta.nativeEqTrue` differed from 4.34.1 only by one moved declaration, `constructor` tactic configuration evaluation, and removal of `Meta.reduceBoolNative` / `Lean.reduceBool`. Lean 4.36.0's token table holds the same 29 such tokens as 4.35.0's; the declarations of its modules under `Lean.Elab`, `Lean.Meta`, `Std` and `Lake` that use `evalTerm`, `evalExpr`, `evalConst` or `Meta.nativeEqTrue` are unchanged from 4.35.0's; and `DecideConfig` and `decide`'s elaborator are unchanged.
 - **`testTokens`** (16 tokens):
