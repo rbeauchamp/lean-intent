@@ -948,14 +948,14 @@ end
     s!"the deliverable {d}, which holds the proof that its record keeps its answers, is declared in \
       the module {m}, which the project's build does not list: declare it in a module of a library \
       the proof check builds, or, where another package declares it, identify the project's Lake \
-      package to the check (or give {m} among the modules the build lists if the proof check \
-      builds it)"
+      package to the check (or, in package-unaware mode with `projectPkg = none`, give {m} among \
+      the modules the build lists if the proof check builds it)"
   | .implementationUnbuilt v m =>
     s!"{v}, which holds the proof that an implementation meets its deliverable's record, is \
       declared in the module {m}, which the project's build does not list: declare it in a module \
       of a library the proof check builds, or, where another package declares it, identify the \
-      project's Lake package to the check (or give {m} among the modules the build lists if the \
-      proof check builds it)"
+      project's Lake package to the check (or, in package-unaware mode with `projectPkg = none`, \
+      give {m} among the modules the build lists if the proof check builds it)"
   | .undeclared d =>
     s!"the deliverable {d} has no value of `LeanIntent.Required` naming its obligations and blind \
       comparison, and a value of `LeanIntent.Required` is read, so every deliverable read must be \
@@ -970,9 +970,9 @@ end
     s!"{n}, which names theorems the intent-first procedure requires, is declared in the module \
       {m}, which the project's build does not list, so the proof check does not check its proofs: \
       declare it in a module of a library the proof check builds, or, where another package \
-      declares it, identify the project's Lake package to the check (or give {m} among the modules \
-      the build lists if the proof check builds it, after which the project must name each of its \
-      own deliverables too)"
+      declares it, identify the project's Lake package to the check (or, in package-unaware mode \
+      with `projectPkg = none`, give {m} among the modules the build lists if the proof check \
+      builds it, after which the project must name each of its own deliverables too)"
   | .untied n =>
     s!"the type of {n} names no deliverable of the project: declare it as \
       `LeanIntent.Required d` for a deliverable `d` that a module read declares"
@@ -1004,10 +1004,10 @@ end
       another module does not stand for it, so prove it in {m} or remove the declaration there"
   | .unbuilt n c m =>
     s!"{n} names the theorem {c}, declared in the module {m}, which the project's build does not \
-      list, so the proof check does not check it: move {c} into a module of a library the proof \
-      check builds, or have that library build {m}, for example by naming it in the library's \
-      globs, or, where another package declares {c} and the proof check builds {m}, give {m} \
-      among the modules the build lists"
+      list, so the proof check does not check it: move or re-prove {c} in a module of a library \
+      the proof check builds, or have that library build {m} (for example by naming it in the \
+      library's globs), or, where another package declares {c} and the proof check builds {m}, \
+      give {m} among the modules the build lists in package-unaware mode (`projectPkg = none`)"
 
 end Required
 
