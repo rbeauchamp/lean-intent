@@ -98,17 +98,21 @@ def code (indVal : InductiveVal) (xs : Array Expr) (cs : List Ctor) : TermElabM 
       | throwError "LeanIntent.HasCode: `{.ofConstName indVal.name}` is not covered: the type `{t}` of one of its fields has no code; derive `LeanIntent.HasCode` for it first if the project declares it"
     return inst
 
-def addFun (name : Name) (binders : Array Expr) (type value : Expr) (thm : Bool) : TermElabM Unit := asking do
+def addFunLevels (name : Name) (levelParams : List Name) (binders : Array Expr) (type value : Expr)
+    (thm : Bool) : TermElabM Unit := asking do
   let type ← mkForallFVars binders type
   let value ← mkLambdaFVars binders value
   if thm then
-    addDecl (.thmDecl { name, levelParams := [], type, value })
+    addDecl (.thmDecl { name, levelParams, type, value })
   else
     let isMeta := (← read).isMetaSection
     withExporting <| addAndCompile (logCompileErrors := !(← read).isNoncomputableSection || isMeta)
         (markMeta := isMeta) <| .defnDecl
-      { name, levelParams := [], type, value, hints := .abbrev, safety := .safe }
+      { name, levelParams, type, value, hints := .abbrev, safety := .safe }
     setReducibleAttribute name
+
+def addFun (name : Name) (binders : Array Expr) (type value : Expr) (thm : Bool) : TermElabM Unit :=
+  asking <| addFunLevels name [] binders type value thm
 
 def standsDecl : MetaM Name := asking do
   let info ← getConstInfoInduct ``Ty.Stands

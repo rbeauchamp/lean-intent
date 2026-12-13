@@ -1,6 +1,7 @@
 module
 
-public import LeanIntent.MachineDeclared
+public import LeanIntent.BehaviourDeclared.Handler
+public import LeanIntent.StructureDeclared.Handler
 
 public section
 
@@ -154,8 +155,11 @@ def isCarrier (ci : ConstantInfo) : MetaM Bool := asking <| withoutExporting do
   let defHasCode ← getDefaultInstances ``HasCode
   let defCovered ← getDefaultInstances ``Covered
   let defCoveredMachine ← getDefaultInstances ``CoveredMachine
+  let defCoveredBehaviour ← getDefaultInstances ``CoveredBehaviour
+  let defCoveredStructure ← getDefaultInstances ``CoveredStructure
   if defHasCode.any (·.1 == ci.name) || defCovered.any (·.1 == ci.name) ||
-      defCoveredMachine.any (·.1 == ci.name) then
+      defCoveredMachine.any (·.1 == ci.name) || defCoveredBehaviour.any (·.1 == ci.name) ||
+      defCoveredStructure.any (·.1 == ci.name) then
     return true
   else
     let env ← getEnv
@@ -163,13 +167,15 @@ def isCarrier (ci : ConstantInfo) : MetaM Bool := asking <| withoutExporting do
     | some entry =>
       if (match entry.keys[0]? with
           | some (DiscrTree.Key.const cls _) =>
-            cls == ``HasCode || cls == ``Covered || cls == ``CoveredMachine
+            cls == ``HasCode || cls == ``Covered || cls == ``CoveredMachine ||
+              cls == ``CoveredBehaviour || cls == ``CoveredStructure
           | _ => false) then
         return true
       else
         let cls ← MetaM.run' (ctx := {}) (s := {}) <|
           forallTelescopeReducing ci.type fun _ target => isClass? target
-        return cls == some ``HasCode || cls == some ``Covered || cls == some ``CoveredMachine
+        return cls == some ``HasCode || cls == some ``Covered || cls == some ``CoveredMachine ||
+          cls == some ``CoveredBehaviour || cls == some ``CoveredStructure
     | none =>
       return false
 
@@ -178,9 +184,13 @@ theorem isCarrier_eq (ci : ConstantInfo) :
       let defHasCode ← getDefaultInstances ``HasCode
       let defCovered ← getDefaultInstances ``Covered
       let defCoveredMachine ← getDefaultInstances ``CoveredMachine
+      let defCoveredBehaviour ← getDefaultInstances ``CoveredBehaviour
+      let defCoveredStructure ← getDefaultInstances ``CoveredStructure
       if Decidable.decide ((∃ e ∈ defHasCode, e.1 = ci.name) ∨
           (∃ e ∈ defCovered, e.1 = ci.name) ∨
-          (∃ e ∈ defCoveredMachine, e.1 = ci.name)) then
+          (∃ e ∈ defCoveredMachine, e.1 = ci.name) ∨
+          (∃ e ∈ defCoveredBehaviour, e.1 = ci.name) ∨
+          (∃ e ∈ defCoveredStructure, e.1 = ci.name)) then
         pure true
       else
         let env ← getEnv
@@ -188,14 +198,16 @@ theorem isCarrier_eq (ci : ConstantInfo) :
         | some entry =>
           if (match entry.keys[0]? with
               | some (DiscrTree.Key.const cls _) =>
-                Decidable.decide (cls = ``HasCode ∨ cls = ``Covered ∨ cls = ``CoveredMachine)
+                Decidable.decide (cls = ``HasCode ∨ cls = ``Covered ∨ cls = ``CoveredMachine ∨
+                  cls = ``CoveredBehaviour ∨ cls = ``CoveredStructure)
               | _ => false) then
             pure true
           else
             let cls ← MetaM.run' (ctx := {}) (s := {}) <|
               forallTelescopeReducing ci.type fun _ target => isClass? target
             pure (Decidable.decide (cls = some ``HasCode ∨ cls = some ``Covered ∨
-              cls = some ``CoveredMachine))
+              cls = some ``CoveredMachine ∨ cls = some ``CoveredBehaviour ∨
+              cls = some ``CoveredStructure))
         | none =>
           pure false) := by
   have any_eq : ∀ (l : List (Name × Nat)),
@@ -206,9 +218,12 @@ theorem isCarrier_eq (ci : ConstantInfo) :
   unfold isCarrier
   refine congrArg asking (congrArg withoutExporting ?_)
   refine bind_congr fun defHasCode => bind_congr fun defCovered =>
-    bind_congr fun defCoveredMachine => ?_
-  rw [any_eq defHasCode, any_eq defCovered, any_eq defCoveredMachine, Bool.or_assoc,
-    ← Bool.decide_or, ← Bool.decide_or]
+    bind_congr fun defCoveredMachine => bind_congr fun defCoveredBehaviour =>
+      bind_congr fun defCoveredStructure => ?_
+  rw [any_eq defHasCode, any_eq defCovered, any_eq defCoveredMachine,
+    any_eq defCoveredBehaviour, any_eq defCoveredStructure,
+    Bool.or_assoc, Bool.or_assoc, Bool.or_assoc,
+    ← Bool.decide_or, ← Bool.decide_or, ← Bool.decide_or, ← Bool.decide_or]
   split
   · rfl
   · refine bind_congr fun env => ?_
@@ -268,6 +283,8 @@ def diagnosticType (α : Expr) : MetaM String := asking <| withOptions
 inductive KindTag where
   | declared
   | machine
+  | behaviour
+  | structure
 
 structure Kind where
   stands : Name
@@ -278,12 +295,19 @@ def Kind.check (k : Kind) (ci : ConstantInfo) : MetaM (Option String × Option S
   match k.tag with
   | .declared => Declared.checkAttestation k.ctor ci
   | .machine => MachineDeclared.checkAttestation k.ctor ci
+  | .behaviour => BehaviourDeclared.checkAttestation k.ctor ci
+  | .structure => StructureDeclared.checkAttestation k.ctor ci
 
 def kinds : MetaM (List Kind) := asking do
-  let code : Kind := ⟨``Ty.Stands, ← Declared.standsDecl, .declared⟩
-  if (lookupIn (← getEnv) ``Machine.Stands).isNone then
-    return [code]
-  return [code, ⟨``Machine.Stands, ← MachineDeclared.standsDecl, .machine⟩]
+  let env ← getEnv
+  let mut out : List Kind := [⟨``Ty.Stands, ← Declared.standsDecl, .declared⟩]
+  if (lookupIn env ``Machine.Stands).isSome then
+    out := out ++ [⟨``Machine.Stands, ← MachineDeclared.standsDecl, .machine⟩]
+  if (lookupIn env ``Behaviour.Stands).isSome then
+    out := out ++ [⟨``Behaviour.Stands, ← BehaviourDeclared.standsDecl, .behaviour⟩]
+  if (lookupIn env ``Structure.Stands).isSome then
+    out := out ++ [⟨``Structure.Stands, ← StructureDeclared.standsDecl, .structure⟩]
+  return out
 
 structure Finding where
   decl : Name
@@ -392,10 +416,10 @@ def audit (first : Name) (rest : List Name) : MetaM Outcome := askingIn fun env 
 @[expose] def report (o : Outcome) : Array String :=
   let lines := o.findings.map fun f =>
     let carried := if f.carriers.isEmpty then
-        "no instance of `LeanIntent.HasCode`, `LeanIntent.Covered` or `LeanIntent.CoveredMachine` declared among the dependencies depends on it"
+        "no instance of `LeanIntent.HasCode`, `LeanIntent.Covered`, `LeanIntent.CoveredMachine`, `LeanIntent.CoveredBehaviour` or `LeanIntent.CoveredStructure` declared among the dependencies depends on it"
       else s!"the instances that depend on it: {", ".intercalate (f.carriers.toList.map fun (c, ty) => s!"{c} : {ty}")}"
     let what := match f.type? with
-      | some ty => s!"to the types (abstracted over their enclosing binders) {ty} with a code or isomorphism the deriving handler does not write from their declarations"
+      | some ty => s!"to the types (abstracted over their enclosing binders) {ty} with a code, isomorphism, behaviour, or schema the deriving handler does not write from their declarations"
       | none => "in a form the deriving handler does not write"
     s!"{f.decl} applies the private constructor of `{f.stands}` {what}: {f.why}; {carried}"
   match o.refusal? with
