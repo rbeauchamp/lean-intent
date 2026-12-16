@@ -93,6 +93,7 @@ Give the receiver the substance it needs rather than unreadable pointers, hand o
 **Act directly without mandatory confirmation pauses.**
 Do not block building, proving, or merging waiting for explicit owner confirmation of a plain-English restatement, and never require a browser-comment URL or confirmation ceremony before proceeding.
 Re-read existing mission documents, specs, and prior direction first; when they settle the work, decide, act, and report choices concisely with their reasons.
+The intender holds intent at the level of the system's contract—preconditions on inputs, postconditions on outcomes and mission results, and invariants (for a detail a receiver invented, intent sits one level up in the purpose it serves); specifications of internal functions below that contract are the receiver's design, owned and revisable by the receiver while the contract holds.
 
 **Ask the intender ONLY when:**
 1. **Intent is genuinely ambiguous:** unresolved meaning or a real fork—not settled by existing mission, docs, or prior direction—whose branches materially change what the intender receives (two independent readings disagreeing on an outcome the intender cares about is a strong signal).

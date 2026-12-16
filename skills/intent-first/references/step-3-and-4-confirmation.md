@@ -67,7 +67,7 @@ One run is evidence for the consequence on that project, not a bound and not a p
 Where no consequence rests on such a tool, say so in the report.
 
 **Write the plain words last, from the finished predicates.**
-Plain words about what the record says, wherever they appear (a consequence, the restatement, a pull request description, a document, a docstring), are written only once the revision they describe has been through steps 2 and 3, and are read off that revision's predicates and theorems—never carried over from the account, an earlier draft, or what a predicate was meant to say.
+Plain words about what the record says, wherever they appear (a consequence, the restatement, a pull request description, a document, a docstring), are written only once the revision they describe has been through steps 2 and 3 as far as item 6 requires, and are read off that revision's predicates and theorems—never carried over from the account, an earlier draft, or what a predicate was meant to say.
 Check each sentence quantifier by quantifier against the predicate: write out its quantifiers in order, with the domain and hypotheses of each (every, some, none, at most, eventually; "for each goal some agent" against "one agent for every goal"), and compare them with the predicate's binders in order.
 A sentence that claims more, less, or a different order is wrong: rewrite it, or, where the account requires what it says, revise the record (item 6).
 In rbeauchamp/acorn PR 190 the plain contract promised eventual achievement in any member of a class while the predicate asked only for some set of members larger than a bound, so an agent that abandoned a member forever still met it.
