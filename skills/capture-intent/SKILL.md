@@ -98,7 +98,7 @@ Re-read existing mission documents, specs, and prior direction first; when they 
 1. **Intent is genuinely ambiguous:** unresolved meaning or a real fork—not settled by existing mission, docs, or prior direction—whose branches materially change what the intender receives (two independent readings disagreeing on an outcome the intender cares about is a strong signal).
 2. **An action crosses the 2-rule permanent floor:**
    - **Un-revertible doors:** irreversible real-world, external, or destructive effects (discarding unlanded work, history-destroying pushes, deleting data/repos, ungranted publishing/outreach/spending); exposing personal, private, or confidential data, credentials, or secrets; or contaminating blind/holdout evaluations;
-   - **Weakening guarantees:** weakening or removing verification, formal proof, or security guarantees (including trading quality or guarantees for cost or speed).
+   - **Weakening guarantees:** weakening or removing verification, formal proof, security guarantees, or a kept intender/owner requirement (including trading quality or guarantees for cost or speed).
 
 When asking, ask one sharp plain-English question naming the ambiguity or boundary, each option's concrete consequences, and a guarantee-preserving recommendation with evidence, while continuing compatible work that does not depend on the answer.
 Never recommend weakening a guarantee, check, or scope for speed when a mission-compliant path preserves all commitments.

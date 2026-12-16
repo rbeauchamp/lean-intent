@@ -1,7 +1,7 @@
 ---
 name: intent-first
 description: >-
-  Carry a deliverable of a Lean project from the owner's words to proved code with the specification settled first: write a Lean intent record from capture-intent's account, prove adequacy obligations, compare with an independent blind formalization in a fresh isolated session, and check against a plain-English restatement grounded in existing mission, docs, and prior direction (asking the owner only on genuine intent ambiguity or irreversible/guarantee-weakening boundaries) before proving the implementation against it.
+  Carry a deliverable of a Lean project from the owner's words to proved code with the specification settled first: write a Lean intent record from capture-intent's account, prove adequacy obligations, compare with an independent blind formalization in a fresh isolated session, and check against a plain-English restatement grounded in existing mission, docs, and prior direction (asking the owner only on genuine intent ambiguity, irreversible boundaries, or weakened guarantees or kept owner requirements) before proving the implementation against it.
   Load when a task, or the instructions of the Lean project you work in, ask for a deliverable to be built, changed or proved intent-first, or name this skill, an intent record or lean-intent's obligations, and when invoked by name.
 user-invocable: true
 ---

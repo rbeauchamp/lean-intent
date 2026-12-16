@@ -20,7 +20,7 @@ Act directly from existing mission, docs, and prior direction without blocking o
 - **Agent-derived revisions and defect fixes:** refinements, clarifications, and defect or loophole fixes grounded in existing mission, docs, and prior direction proceed autonomously and are explicitly recorded as *decided on the intender's behalf* with their reason tied to intent—never presented as confirmed by the intender.
 - **Editorial or factual corrections:** edits that change nothing the account requires, allows, or rules out are made directly and explicitly marked as factual corrections with their reason, without rewriting prior statements.
 
-Pause to ask the intender **only** when a revision faces genuine intent ambiguity (such as an indirect or lower-authority contradiction with a recorded owner requirement, or a real fork unsettled by mission/docs) or crosses the **2-rule permanent floor** (un-revertible real-world/leak/blind-eval doors, or weakening verification, formal proof, security guarantees, or a kept owner requirement).
+Pause to ask the intender **only** when a revision faces genuine intent ambiguity (such as an indirect or lower-authority contradiction with a recorded owner requirement, or a real fork unsettled by mission/docs) or crosses the **2-rule permanent floor** (un-revertible real-world/external/destructive/leak/blind-eval doors, or weakening verification, formal proof, security guarantees, or a kept owner requirement).
 A consequence decided on the intender's behalf is the receiver's design, which the receiver may revise with a recorded reason while owner-stated requirements still hold.
 
 **Evidence applicability and provenance custody:**

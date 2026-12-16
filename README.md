@@ -10,7 +10,7 @@ Before anyone writes implementation code, Lean Intent turns your plain-language 
 
 - **Catches weak or vacuous specifications early:** Proves your specification is non-trivial and rejects degenerate shortcuts before coding begins.
 - **Exposes hidden ambiguities with a blind second reading:** Independently formalizes your words in a fresh session and compares both specifications formally so disagreements surface up front.
-- **Keeps attribution honest in plain English:** Renders a readable restatement grounded in your mission and prior direction—without blocking implementation on sign-off ceremonies, escalating only genuine ambiguity or guarantee-weakening forks—and proves your implementation fulfills the record.
+- **Keeps attribution honest in plain English:** Renders a readable restatement grounded in your mission and prior direction—without blocking implementation on sign-off ceremonies, escalating only genuine ambiguity, irreversible actions, or weakened guarantees or kept owner requirements—and proves your implementation fulfills the record.
 
 ## Quick Install
 
