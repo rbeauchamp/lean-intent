@@ -9,143 +9,118 @@ user-invocable: true
 
 # capture-intent
 
-This skill owns the procedure for turning intent into an account that another receiver can use without the conversation it came from: what is wanted and why, the authority behind it, and what remains undecided.
-It applies to every intender and receiver: a person, an agent that supervises others, a worker, a reviewer, a collaborator model, a group, or a mind far more capable than any of them.
+This skill turns intent into a standalone, checkable account that another receiver can act on without the conversation it came from: what is wanted and why, the authority behind it, and what remains undecided.
+It applies to every intender and receiver—human or agent.
 
 A proof that an implementation conforms to its specification does not, by itself, establish that the specification expresses the intender's end.
-An explicitly authoritative formal object fixes the operative end under its declared interpretation; its authority, its interpretation, its consistency with other obligations and its link to the implementation still have to be established.
-When the same available evidence admits ends whose acceptable completed behaviors are disjoint, no policy confined to that evidence can guarantee satisfying the actual end; it can still keep options open or seek evidence that tells the ends apart.
-So capture is where intent enters the work, and this skill keeps that entry small, explicit and checkable.
+An explicitly authoritative formal object fixes the operative end under its declared interpretation; its authority, interpretation, consistency with other obligations, and link to the implementation still have to be established.
+Capture is where intent enters the work, and this skill keeps that entry small, faithful, and checkable.
 
-Other owners: your own instructions, those of your project and of the agent you run as, own which instruction governs when two conflict and the format of an instruction that directs another agent's change, and any rule of intent, proof or autonomy stricter than this skill's.
-This skill states the principles of intent, proof and autonomy that capture applies, and where an account is kept, so that it needs no other instructions: the division between an intender and a receiver, and when to ask, in the section on questions, consequences and unequal minds; how each claim is labelled in the section on honest closure; and where an account is saved in step 5 of the core procedure.
-The tools that carry intent own their own mechanics, such as how a validation pipeline takes its intent input, and the procedures for diagnosing a failure and recording an owner's answers own those steps; for a Lean intent record, [intent-first](../intent-first/SKILL.md) is the procedure that records them, in its step 4.
+Other owners: project and harness instructions govern precedence between conflicting rules and tool mechanics; for Lean intent records, [intent-first](../intent-first/SKILL.md) owns formal record obligations and Step 4 attribution.
 
 ## Choose the depth first
 
-Choose by what rests on the intent and how costly a misreading is to undo, never by the length of the message.
+Choose depth by what rests on the intent and how costly a misreading is to undo, never by message length:
 
-- **Quick and reversible:** a small commitment, such as acting on "use the second proposal", a one-line backlog note or a wording change.
-  Resolve what it refers to, write anything durable so it stands alone, act, and report in one line.
-  No questions about delegated choices and no confirmation step.
-- **Task:** anything written into a brief, charter, steer, decision answer, issue, pull request or the pipeline intent.
-  Apply the core procedure before anything relies on the account.
-- **Foundational:** a project's purpose or vision, a standing rule, or an architecture many tasks will build on.
-  Also show the intender the restatement of their intent and the forks it leaves open, as the section on questions and consequences describes, and attack the account's boundaries and feasibility.
-  Commission an independent challenge only under the owner's authorization or the selected review process; a bounded uncertainty is a reason to use the authorized investigation path, not to create another review gate.
+- **Quick and reversible:** a small commitment (such as acting on "use the second proposal", a backlog note, or a wording change). Resolve referents, write anything durable so it stands alone, act, and report in one line.
+- **Task:** anything written into a brief, charter, steer, decision answer, issue, pull request, or pipeline intent. Apply the core procedure before anything relies on the account.
+- **Foundational:** a project's purpose, standing rule, or shared architecture. Apply the core procedure and actively attack the account's boundaries, failure modes, and feasibility yourself; do not insert a mandatory owner-confirmation pause when existing mission, docs, and prior direction settle the intent.
 
-When unsure between two depths, spend more of the receiver's own effort (reading, checking), never more of the intender's attention.
+When unsure between two depths, spend more of the receiver's effort (reading, checking), never more of the intender's attention.
 
 ## Core procedure
 
-1. **Establish the sources and the authority.**
-   Identify the intender, the receiver, the applicable authority, the acceptance boundary (whose acceptance the account governs) and the current account being changed.
-   Read the standing rules, original statements, corrections and recorded decisions that govern this subject, not only the latest message.
-   Follow decision-bearing references through their owners, record any material source that is missing or unreadable, and never treat an empty search as proof that no decision exists.
-   Stop when the context the present commitment needs is established; reuse a basis already read in this session while it is unchanged.
+1. **Establish the sources and authority.**
+   Identify the intender, receiver, applicable authority, acceptance boundary, and current account being changed.
+   Read the standing rules, mission docs, original statements, corrections, and recorded decisions that govern the subject—not only the latest message.
+   Follow decision-bearing references through their owners, record any missing or unreadable material source, and never treat an empty search as proof that no decision exists.
+   Reuse a basis already read in this session while it is unchanged.
 
 2. **Resolve meaning in context.**
-   Resolve an acknowledgment ("yes", "agreed", "option 2", "the approach we discussed") against the exact thing it accepts, and a correction against the statement it changes, and write that substance out; if the referent cannot be recovered, record it under `Open:` rather than guessing.
-   A proposal, recommendation, report or review finding is evidence, not authorization, until the intender adopts it or an existing grant lets the receiver decide it.
-   Preserve each supplied example's role and force: required, excluded, illustrative, a witness of a broader criterion, or a member of an intentionally closed set.
-   Never close a boundary the intender left open, or open one the intender closed.
-   Decide each quantity's role: a bound, a target, a forecast of when something happens, a horizon the design must survive, or an illustration.
-   Keep its role and its force.
-   Where acceptance depends on a vague term, ground it in a measure or observable the intender would accept, and label that grounding as an interpretation until they do.
-   Neither shrink the ambition to fit your expectations nor promote a premise or forecast into an established fact.
+   Resolve acknowledgments ("yes", "agreed", "option 2", "the approach we discussed") against the exact thing accepted, and corrections against the statement changed, writing the substance out; if a referent cannot be recovered, record it under `Open:` rather than guessing.
+   A proposal, recommendation, report, or review finding is evidence, not authorization, until the intender adopts it or an existing grant lets the receiver decide it.
+   Preserve each example's role and force (required, excluded, illustrative, witness of a broader criterion, or member of an intentionally closed set) and each quantity's role (bound, target, forecast, horizon, or illustration).
+   Never close a boundary the intender left open, or open one they closed.
+   Ground vague acceptance terms in observables the intender would accept, labeling that grounding as an interpretation until adopted.
+   Neither shrink ambition to fit expectations nor promote a premise or forecast into an established fact.
 
 3. **Write one operative account per acceptance boundary.**
-   Give the context and purpose first, then what must hold and what must not, then preferences and what each trades against.
-   Understand the intent in the light of everything the intender has said, then state it as one coherent account in your own words, never as quotations, isolated sentences or bare links, for a future reader who has none of the conversation, so that they can see both what is wanted and why; cite a source only where the text explains what that source contributes.
-   State each requirement by the criterion every member of its class meets, over its whole intended domain, including the progress the mission needs, so that doing nothing or meeting only the cited example does not satisfy it; use a list as the boundary only when the intender meant the list to be closed.
-   Include the substance of everything the account refers to, so that the account plus the codebase is enough; a committed file, public issue or formal import the receiver can actually read may supply it, and a bare pointer to unavailable context may not.
-   Keep apart what the intender expressed, how you interpret it, and what was decided under delegated authority, and label interpretations, recommendations and derived consequences as such.
-   Make two entries findable as labeled lines:
+   State context and purpose first, then what must hold and what must not, then preferences and trade-offs.
+   Write one coherent standalone account in your own words (not bare quotes, isolated sentences, or bare links) so a reader without the conversation understands both what is wanted and why; cite a source only where the text explains what it contributes.
+   State each requirement by the criterion every member of its class meets over its whole intended domain, including required progress, so doing nothing or meeting only cited examples fails it; use a list as the boundary only when the intender meant a closed list.
+   Include the substance of everything referenced (committed files, public issues, or formal imports the receiver can actually read may supply it; unavailable pointers may not).
+   Keep what the intender stated, how you interpret it, and what you decided on their behalf strictly separate, and include two labeled lines:
    - `Open:` each genuinely unresolved question that could change the work, what depends on it, and who decides it; `none` when none is known.
-     A question already decided is not open: it belongs in the account or in the implementation record below.
-   - `Sources:` where each commitment came from and the rationale or boundary it contributes, stated so that a reader without private access still has the reason.
-     Cite public sources by path, issue, pull request or commit.
-     In public text use only citation metadata the audience is authorized to see: a role and date ("the owner's direction of 2026-10-24") may suffice, with a non-revealing disambiguator when two sources would otherwise share it, while the private provenance record identifies the exact source and referent.
-     A citation the public cannot inspect says so, and never stands in for the substance it supports.
+   - `Sources:` where each commitment came from and the boundary or rationale it contributes, using only citation metadata authorized for the audience (in public text, e.g., role and date without revealing private details, while keeping exact provenance privately).
 
-   Record a decision made under delegated authority in the account only when it changes the conditions under which the work or its effects are acceptable, including execution, resources, evidence, publication and maintenance obligations, and then with the authority that made it and its reason.
-   A choice among solutions those conditions already permit remains implementation rationale for the build instructions, the pull request or the worker's own notes, and never becomes a criterion the reviewer judges against.
-   A receiver that delegates part of its work writes the child's account at the child's own boundary; that account does not amend the parent's.
-   These lines make claims findable; their presence proves neither truth nor completeness, and `Open: none` can be wrong.
+   Record a delegated decision in the account only when it changes acceptance conditions (including execution, resources, evidence, publication, or maintenance obligations), with its authority and reason; keep choices among already-permitted solutions as implementation rationale outside acceptance criteria.
+   A child account written for a sub-delegated boundary does not amend the parent's.
+   These labels make claims findable; they do not by themselves prove truth or completeness.
 
 4. **Check fidelity in both directions, and feasibility.**
    Compare the account with its sources term by term, and for each requirement construct one case it must admit and one it must rule out:
-   - not weaker: no softened obligation, added hedge, narrowed domain, shortened horizon, or quantity or quantifier ("every", "never", "100%") smoothed into an adjective;
-   - not stronger: no generalization, sweep or constraint the intender did not ask for, presented as theirs;
-   - not vacuous: a system that does nothing, stalls, or meets only the examples fails it, unless a justified no-op is the intended result.
+   - **not weaker:** no softened obligation, added hedge, narrowed domain, shortened horizon, or quantifier ("every", "never", "100%") smoothed into an adjective;
+   - **not stronger:** no unrequested generalization, sweep, or constraint presented as the intender's;
+   - **not vacuous:** doing nothing, stalling, or meeting only cited examples fails it unless a justified no-op is intended.
 
-   A restatement must preserve the commitment; an implementation may choose within delegated freedom while keeping the required inputs, outcomes and progress.
-   Writing an unauthorized scope change into the account does not authorize it.
-   Record whether the account's realizability is established, refuted, or unresolved under its stated assumptions, with the supporting argument or the exact remaining obligation; keep an infeasible or unresolved end at full strength, with the evidence beside it.
-   When the work fixes a failure, its defect obligations follow from its causal origin, not its title or label: apply the diagnosis procedure your instructions name.
+   Record whether realizability is established, refuted, or unresolved under stated assumptions, keeping an infeasible or unresolved end at full strength beside the evidence.
+   For defect fixes, derive obligations from causal origin rather than title or label.
 
 5. **Persist, then pass it on.**
-   Save the account and its provenance through their owning records before dispatch or any other effect that relies on them, where every later receiver and session will find them: a rule that holds everywhere in the instructions every agent loads, a project's purpose and goals in its README or a document its README and its agent instructions point to, and a task's account in the record that carries the task; a conversation is never the only copy.
-   If saving is impossible, say so and continue only work that does not rely on it.
-   Where a handoff keeps the intent apart from build instructions, the intent section holds the operative account and the build instructions stay outside it.
-   Before dispatch, and before any steer or decision answer, check every item that formalizes, narrows, widens or defers an intent term for a case the account requires that the item excludes or defers; then either fix the item or, when the change is authorized, amend the account first with its authority and reason.
-   A verifier's acceptance input, such as a validation pipeline's intent, is taken from an identified saved revision of the account through its owning interface, never composed or expanded by a receiver along the way.
-   So resolve referents and integrate the intender's later instructions into the saved account before that revision is used.
-   Acceptance input and public presentation have separate audience grants: the verifier's input must be authorized for the verifier and its provider, and publication needs its own grant.
-   Leaving the account out of a publication is permitted; truncation, unauthorized disclosure or an unproved lossy summary never substitutes for the verifier's acceptance input.
-   When an interface limit cannot carry the account losslessly, hold only that dependent handoff and report the limit.
-   Raw communications remain the authoritative source where their owner requires that form, as a mandate to keep the owner's own words while the owner is away does; a derived account resolves their meaning beside them and never rewrites that authority.
-   Give the next receiver the relevant contract itself or a reference it can resolve; a pointer to a skill missing from the receiver's environment does not discharge the handoff, which is why the section below stands alone.
-   Hand on formal claims from a scout, reviewer or collaborator as hypotheses to re-derive from their sources, never as settled intent.
-   Delivery, receipt, understanding, authorization and completion are different claims.
+   Save the account and its provenance in their owning durable record before dispatch or any dependent effect (standing rules in agent instructions, project goals in README/mission docs, task accounts in the task record; chat is never the sole copy).
+   Keep the operative intent account separate from build instructions.
+   Before dispatch or any steer, check every formalization, narrowing, widening, or deferral against the account; fix mismatches or amend the account first with authority and reason.
+   Take a verifier's acceptance input (such as a validation pipeline's intent) losslessly from an identified saved revision through its owning interface—never from a lossy summary, truncation, or unreviewed expansion.
+   Respect audience grants: publication needs its own grant, and private text never leaks into public artifacts.
+   Raw communications remain authoritative where required; derived accounts live beside them without rewriting them.
+   Give the next receiver the contract itself or a resolvable reference, and pass formal claims from scouts, reviewers, or collaborators as hypotheses to re-derive rather than settled intent.
+   Delivery, receipt, understanding, authorization, and completion are distinct claims.
 
 ## Handing intent on
 
-These rules stand alone, so a receiver that conveys intent onward can apply them without the rest of this skill; a launcher that hands work to an agent without this skill installed carries this section verbatim.
-When you convey intent onward - instructions to a sub-agent or a fixer, a gate response, an issue, or a pull-request description - you write an account at that receiver's boundary.
-Carry the end at full strength: weaken, hedge or narrow no obligation, smooth no quantifier into an adjective, and present nothing the intender did not ask for as theirs.
-State each requirement so that a change that does nothing, or meets only the cited example, does not satisfy it.
-Keep each example's role (required, excluded, illustrative, a witness of a broader criterion, or a member of an intentionally closed set) and each quantity's role (a bound, a target, a forecast, a horizon the design must survive, or an illustration).
-Keep what was expressed, what you interpret, and what you decided apart, and keep your own implementation choices out of what the receiver judges acceptance against.
-Say who decided each thing you direct, as you received it: the intender, an account derived from them, or a named agent on their behalf; and have the receiver write nothing into a record that credits the intender with what they did not express or confirm, and never create, edit, summarize, recycle, or re-date an intender-attributed quote or log entry under the intender's name (such as a `by <owner>` entry in an `OwnersLog`) to satisfy a verification check.
-Give the receiver the substance it needs, never a pointer to context it cannot read, and hand on formal claims from a scout, reviewer or collaborator as hypotheses to re-derive.
-Relay every constraint you cannot evaluate exactly as given, never coarsened or dropped.
-Public text carries no private source text, private paths, or confidential facts paraphrased from private sources.
-The pipeline intent is not yours to write: pass exactly what your instructions name, and report anything in it that seems wrong or missing to whoever gave you those instructions instead of adding to it.
+These rules stand alone so any receiver relaying intent onward (sub-agent instructions, fixer briefs, gate responses, issues, or PR descriptions) can apply them without loading the rest of this skill; launchers targeting agents without this skill carry this section verbatim.
+
+Write an account at the next receiver's boundary and carry the end at full strength: weaken, hedge, or narrow no obligation, smooth no quantifier into an adjective, and present nothing the intender did not ask for as theirs.
+State each requirement so doing nothing or meeting only cited examples fails it.
+Preserve every example's role (required, excluded, illustrative, witness of a broader criterion, or closed set) and every quantity's role (bound, target, forecast, horizon, or illustration).
+Keep owner-stated requirements, interpretations, and agent-decided choices strictly separate, and keep implementation choices out of acceptance criteria.
+Attribute every direction honestly—what the intender stated, what was derived from it, or what a named agent decided on their behalf.
+**Hard ban on synthetic intender/owner attribution:** never credit the intender with unconfirmed decisions or unseen consequences, and never create, edit, summarize, paraphrase, carry forward, or re-date an intender-attributed quote or log entry under the intender's name (such as a `by <owner>` entry in an `OwnersLog`) to satisfy a verification check.
+Give the receiver the substance it needs rather than unreadable pointers, hand on external formal claims as hypotheses to re-derive, relay every constraint you cannot evaluate verbatim, keep private text and paths out of public artifacts, and pass pipeline intent through its owning interface rather than rewriting it downstream.
 
 ## Questions, consequences and unequal minds
 
-Apply the governing authority rules before weighing the cost of a question: an authorization they require is never optional, however cheap or reversible the effect looks.
-Within delegated reversible work, never ask the intender to choose, approve or confirm a step: act on the reading the evidence best supports, and report the choice and its reason.
-Ask about the intent itself (what is wanted and why) only when unresolved meaning materially prevents a faithful choice.
-Ask one sharp question, give each option's consequences and your recommendation with its evidence, and keep doing the work that does not depend on the answer.
-Before escalating any question or fork, check the project's governing mission and confirmed intent documents to verify whether existing mission and intent already settle it; if they do, act autonomously and never ask the intender to choose among internal implementation mechanics or subsets of below-owner defects.
-When an escalation is genuinely required, state explicitly what part of the intender's intent is unclear, unconfirmed, or in conflict, frame choices strictly in plain mission and contract terms, and state how each option complies with, advances, or sits outside the mission.
-Never recommend weakening a guarantee, check, or scope for speed or convenience when a mission-compliant path preserves all commitments.
-Silence is not confirmation.
-The intender works at the level of intent, and that level is not fixed: they state intent wherever they actually hold it, and for a detail a receiver invented, their intent sits one level up.
-As with an API and its implementation, what the intender states and confirms is the system's contract: preconditions on its inputs, postconditions on its outcomes and mission results, and its invariants; specifications of internal functions below that level are the receiver's design, which the receiver owns and may change.
-For foundational or consequential accounts, show the intender a plain restatement of their intent, with concrete cases of what it requires, allows and rules out, and the forks it leaves open, alongside any formal statement, and have them confirm that restatement, which is their intent rather than a step and so is never skipped.
-A fork is real when the intent does not settle it and its branches change what the intender gets; two independent readings that disagree on something the intender would care about are one sign of one.
-Real forks, one-way doors and trades of quality for cost go to the intender, never decided on their behalf.
-A consequence of a formal statement below the intender's level is never shown to them for confirmation: the receiver checks it against the confirmed restatement and records it in the specification or implementation record as decided on the intender's behalf, with its reason tied to their intent, and never presents it as theirs.
-Likewise, a strictly-tightening defect or loophole fix below an already-confirmed contract (such as closing a parser or control-character edge case while keeping every confirmed guarantee, permitted behavior, and healthy-input commitment intact and strictly stronger, with no fork, one-way door, or trade-off) may proceed autonomously under independent formal review, explicitly marked as decided on the intender's behalf without pausing for rubber-stamp confirmation, whereas any mission-level or system-contract intent change requires explicit human confirmation.
-One that contradicts the confirmed restatement is a defect in the formal statement, and one the restatement leaves unsettled that changes what the intender gets is a fork.
-A consequence therefore has three statuses: derived from the account under named assumptions, confirmed by the intender, and decided on the intender's behalf; derivation is independent of the other two, which exclude each other.
-A consequence the intender never saw is not their confirmation: a derived or decided consequence guides reversible work but is not their endorsement, and a surprising one is a reason to disclose it, not to pretend it was meant.
-A confirmation the account does not entail is a requirement to meet, never a theorem already proved: record the gap.
-Capability and the assurance required are relative to the obligation at hand, not a ranking of minds.
-A receiver more capable than its intender gains no authority from that: it preserves the end as given, distinguishes the purpose from any means the intender stated, and discloses with evidence any sign, derived against the intender's own objectives and assumptions, that the end is infeasible, inconsistent or self-defeating, or that a stated means defeats or bottlenecks the purpose, recommending a correction while keeping the stated means until the intender changes it.
-Delegation already granted does not lapse because the intender cannot follow a choice made within it, and incomprehension never creates new consent.
-When a consequential distinction exceeds what the intender can follow directly, the receiver projects it onto observable invariants, failure bounds or verifier results at a point the intender does understand, and records the limit that remains.
-A receiver less capable than its intender relays every constraint it cannot evaluate exactly as given, never coarsened or dropped.
-Before an irreversible effect, or one nobody can check afterwards, it requires evidence that entails the obligation itself under named trusted boundaries, such as a certificate an authorized checker accepts; a witness of one case does not establish a universal obligation, and personal comprehension is not required.
-Without that assurance it names the dependent effect and the unresolved obligation, routes it to an authorized capable receiver or checker, withholds only that effect, and continues compatible work.
-Present the material alternatives and the assumptions behind their selection; explain unequal evidence rather than presenting the options as equal.
+**Act directly without mandatory confirmation pauses.**
+Do not block building, proving, or merging waiting for explicit owner confirmation of a plain-English restatement, and never require a browser-comment URL or confirmation ceremony before proceeding.
+Re-read existing mission documents, specs, and prior direction first; when they settle the work, decide, act, and report choices concisely with their reasons.
+
+**Ask the intender ONLY when:**
+1. **Intent is genuinely ambiguous:** unresolved meaning or a real fork—not settled by existing mission, docs, or prior direction—whose branches materially change what the intender receives (two independent readings disagreeing on an outcome the intender cares about is a strong signal).
+2. **An action crosses the 2-rule permanent floor:**
+   - **Un-revertible doors:** irreversible real-world, external, or destructive effects (discarding unlanded work, history-destroying pushes, deleting data/repos, ungranted publishing/outreach/spending); exposing personal, private, or confidential data, credentials, or secrets; or contaminating blind/holdout evaluations;
+   - **Weakening guarantees:** weakening or removing verification, formal proof, or security guarantees (including trading quality or guarantees for cost or speed).
+
+When asking, ask one sharp plain-English question naming the ambiguity or boundary, each option's concrete consequences, and a guarantee-preserving recommendation with evidence, while continuing compatible work that does not depend on the answer.
+Never recommend weakening a guarantee, check, or scope for speed when a mission-compliant path preserves all commitments.
+
+**Keep attribution strictly honest.**
+Silence is not confirmation, and a consequence the intender never saw is never their endorsement.
+Every consequence carries one honest status:
+- **confirmed by the intender:** explicitly stated or confirmed by the intender (cite where and when);
+- **derived from the account:** entailed by what the intender stated under named assumptions (independent of whether the intender reviewed it);
+- **decided on the intender's behalf:** settled by the agent within existing direction and mission without crossing the 2-rule permanent floor (recorded with its reason tied to intent, never presented as the intender's own confirmation).
+
+A consequence that contradicts existing owner intent is a defect in the specification to fix; a requirement the intender stated that the formal record does not yet entail is a gap to close, never a proved theorem.
+
+**Capability and unequal minds.**
+Capability does not confer authority: a more capable receiver preserves the given end, separates purpose from stated means, and discloses with evidence when an end is infeasible or a stated means defeats the purpose—recommending a correction while keeping the end intact.
+Delegation does not lapse because a technical detail is complex, and incomprehension never creates consent; project consequential technical distinctions onto observable invariants, failure bounds, or verifier outputs the intender can inspect, naming any limit that remains.
+A less capable receiver relays every constraint it cannot evaluate verbatim; before an irreversible effect or one nobody can check afterward, require evidence entailing the obligation under named trusted boundaries (such as an authorized checker's certificate), withholding only the uncertified effect if evidence is missing.
+Present material alternatives and unequal evidence honestly rather than as peers.
 
 ## Revisions and source custody
 
-Before revising an existing account, replacing or superseding a confirmed requirement, transferring storage custody, or publishing a reduced public projection, read [references/revisions-and-handoffs.md#revisions-and-source-custody](references/revisions-and-handoffs.md#revisions-and-source-custody) in full.
+Before revising an existing account, superseding an earlier requirement, transferring storage custody, or publishing a reduced public projection, read [references/revisions-and-handoffs.md#revisions-and-source-custody](references/revisions-and-handoffs.md#revisions-and-source-custody) in full.
 
 ## Formal and collective handoffs
 
@@ -153,10 +128,7 @@ Before handing off already-formal intent, coordinating multiple intenders or rec
 
 ## Honest closure
 
-State which claims are constructed, mathematically argued, machine-checked, observed, assumed or unresolved.
-A field check, digest, manifest or review verdict does not establish fidelity of meaning.
-Find enforcement boundaries by function, through their owning interfaces: every operation that admits or changes a commitment, transfers it, accepts evidence against it, or authorizes an effect on it.
-Never claim complete enforcement while another writer or handoff remains outside the contract.
-Treat each demonstrated capture failure (a valid finding or owner correction traced to an account or relay) as a counterexample to the step that let it through.
-Route it through the diagnosis and repair owners: correct it within your existing authority, or hand the exact required change to the owner of that step.
-Record it through your project's existing retrospective where one is configured, without adding another schedule, threshold or evaluation run.
+Label every claim honestly: constructed, mathematically argued, machine-checked, observed, assumed, or unresolved.
+A field check, digest, manifest, or review verdict does not establish fidelity of meaning.
+Identify enforcement boundaries by function through their owning interfaces (admission, revision, transfer, evidence acceptance, effect authorization), and never claim complete enforcement while another writer or handoff sits outside the contract.
+Treat every demonstrated capture failure as a counterexample to the step that let it through: fix it within your authority or hand the exact change to that step's owner, recording it in the project's existing retrospective where configured without adding new ceremony.
