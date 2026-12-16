@@ -10,7 +10,7 @@ Before anyone writes implementation code, Lean Intent turns your plain-language 
 
 - **Catches weak or vacuous specifications early:** Proves your specification is non-trivial and rejects degenerate shortcuts before coding begins.
 - **Exposes hidden ambiguities with a blind second reading:** Independently formalizes your words in a fresh session and compares both specifications formally so disagreements surface up front.
-- **Keeps you in the loop in plain English:** Renders a readable restatement for owner sign-off and then proves your implementation fulfills the confirmed record.
+- **Keeps attribution honest in plain English:** Renders a readable restatement grounded in your mission and prior direction—without blocking implementation on sign-off ceremonies, escalating only genuine ambiguity, irreversible actions, or weakened guarantees or kept owner requirements—and proves your implementation fulfills the record.
 
 ## Quick Install
 
@@ -40,7 +40,7 @@ lake update lean-intent
 
 ## Usage
 
-- **With Antigravity:** Invoke `/intent-first` (after `/capture-intent`) to carry a deliverable from plain-language intent through adequacy proofs, blind comparison, owner confirmation, and proved implementation.
+- **With Antigravity:** Invoke `/intent-first` (after `/capture-intent`) to carry a deliverable from plain-language intent through adequacy proofs, blind comparison, plain-English restatement checking, and proved implementation.
 - **With the turnkey CLI:** Bootstrap an isolated starter specification package, build it, render its plain-language restatement, and run the core post-build gates out of the box (or run `./scripts/lean-intent.sh` from a checkout before adding `lean-intent` to `lakefile.toml`):
 
 ```sh
