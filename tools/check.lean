@@ -25,6 +25,8 @@ def noCommentsRatchetFile : String := "tools/comment-ratchet.json"
 
 def regulaPinFile : String := "tools/regula.pin"
 
+def regulaAllowFile : String := ".regula-allow.json"
+
 def regulaRepoUrl : String := "https://github.com/rbeauchamp/regula.git"
 
 def regulaProfile : String := "standard-logical"
@@ -1549,8 +1551,12 @@ def resolveScratchParent : IO System.FilePath := do
   return System.FilePath.mk "/tmp"
 
 def checkRegula (mods : Array Name) : IO (Array Rejection) := do
-  if let some err ← checkCommittedRegularFile regulaPinFile then
-    return #[{ rule := "REGULA", message := err }]
+  let mut admissionErrs : Array Rejection := #[]
+  for path in [regulaPinFile, regulaAllowFile] do
+    if let some err ← checkCommittedRegularFile path then
+      admissionErrs := admissionErrs.push { rule := "REGULA", message := err }
+  unless admissionErrs.isEmpty do
+    return admissionErrs
   let pin ← readRegulaPin
   let regulaDir ← ensureRegulaDir pin
   let pkg ← CanonicalPosixPath.ofRealPath "REGULA" "resolved package directory" "." false
