@@ -106,7 +106,7 @@ lean-intent --version | --help
 The library depends on nothing beyond Lean's own libraries and builds on the Lean release named in [`lean-toolchain`](lean-toolchain) (`leanprover/lean4:v4.37.1`).
 
 > [!NOTE]
-> A project still on Lean `v4.36.0` pins the last commit on `main` built for `v4.36.0` (`rev = "07253e2b95d84c8740343e4323b1775dac769c6d"`, or release tag `v0.8.0`) until it upgrades; a project still on Lean `v4.35.0` pins `rev = "58608794f9fee126f296da1de21e3afb1fb33c1e"`.
+> A project still on Lean `v4.36.0` pins the last commit on `main` built for `v4.36.0` (`rev = "07253e2b95d84c8740343e4323b1775dac769c6d"`) or release tag `v0.8.0` until it upgrades; a project still on Lean `v4.35.0` pins `rev = "58608794f9fee126f296da1de21e3afb1fb33c1e"`.
 
 ### Upgrading from `import LeanIntent`
 
