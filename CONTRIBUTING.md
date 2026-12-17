@@ -2,7 +2,7 @@
 
 Issues, documentation improvements, and pull requests (including AI-assisted contributions directed by a contributor) are welcome. Participation is governed by the [Code of Conduct](CODE_OF_CONDUCT.md), and contributions are submitted under the [MIT License](LICENSE) (except [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), which is adapted from the Contributor Covenant 2.1 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Do not report security bugs or check/audit bypasses in public issues or pull requests; use GitHub private vulnerability reporting as described in [SECURITY.md](SECURITY.md).
 
-Because [`plugin.json`](plugin.json) sits at the repository root (and `agy plugin validate --strict .` rejects a repository-root `AGENTS.md` alongside `plugin.json`), this file is the authoritative, self-contained engineering and coding-agent guide for working on `lean-intent` itself under any harness. It does not apply to agents working in repositories that depend on `lean-intent` (which use [`skills/`](skills/), [`README.md`](README.md), and [`SPEC.md`](SPEC.md)).
+Because [`plugin.json`](plugin.json) sits at the repository root (and `agy plugin validate --strict .` rejects a repository-root `AGENTS.md` alongside `plugin.json`), this file is the authoritative, self-contained engineering and coding-agent guide for working on `lean-intent` itself under any harness. It does not apply to agents working in repositories that depend on `lean-intent` (which use [`skills/`](skills/), [`INTENT.md`](INTENT.md), [`README.md`](README.md), and [`SPEC.md`](SPEC.md)).
 
 ## Toolchain and checks
 
@@ -69,8 +69,9 @@ To prevent prose duplication and drift across releases, each documentation file 
 
 | File | Authoritative Scope (SSOT) |
 | :--- | :--- |
+| [INTENT.md](INTENT.md) | Project purpose, core design premise, standing invariants (kernel-checked claims, zero tests, owner-vs-agent authority split), and Radical Simplicity (universal repository root intent document; `VISION.md` is retired and `MISSION.md` is reserved strictly for open-ended grand-challenge scientific research programs, never both at the root) |
 | [README.md](README.md) | Plain-English landing overview, 1-step Antigravity plugin & Lake install/updating, default CLI + record usage, and outbound links |
-| [SPEC.md](SPEC.md) | Intent-first workflow diagram and stage table, owner-vs-agent authority split, feature overview, turnkey CLI command reference, toolchain compatibility and upgrade guide, Lean `module`-file import rules, feature layout, Trusted Computing Base, repository check inventory, and core design |
+| [SPEC.md](SPEC.md) | Authoritative technical specification below `INTENT.md`: intent-first workflow diagram and stage table, record and attribution mechanics, feature overview, turnkey CLI command reference, toolchain compatibility and upgrade guide, Lean `module`-file import rules, feature layout, Trusted Computing Base, and repository check inventory |
 | [docs/](docs/) | Per-feature specifications, theorem inventories, worked examples, and feature-specific trusted bases (starting with [docs/intent-record.md](docs/intent-record.md)) |
 | [docs/adr/README.md](docs/adr/README.md) | Architecture Decision Records capturing non-obvious design, soundness, performance, and trusted-base rationales |
 | [skills/capture-intent/SKILL.md](skills/capture-intent/SKILL.md) | Agent procedure for turning an intender's words into a checkable operative account and splitting owner vs. agent authority (with [references/](skills/capture-intent/references/revisions-and-handoffs.md)) |

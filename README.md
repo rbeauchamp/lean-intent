@@ -2,15 +2,11 @@
 
 [![CI](https://github.com/rbeauchamp/lean-intent/actions/workflows/check.yml/badge.svg)](https://github.com/rbeauchamp/lean-intent/actions/workflows/check.yml) [![Latest Release](https://img.shields.io/github/v/release/rbeauchamp/lean-intent)](https://github.com/rbeauchamp/lean-intent/releases/latest) [![Lean v4.37.1](https://img.shields.io/badge/Lean-v4.37.1-blue)](lean-toolchain) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![Antigravity Plugin](https://img.shields.io/badge/Antigravity-plugin-0f172a)](plugin.json)
 
-Formal verification proves that code meets its specification, never that the specification says what its owner meant. Lean Intent helps Lean projects—and the coding assistants working in them—settle what is actually wanted before any code is written, with zero external dependencies and zero tests.
-
-## Overview
-
-Before anyone writes implementation code, Lean Intent turns your plain-language intent into a checked specification and keeps you in control of every contract decision (see the [full specification and workflow diagram](SPEC.md) for details):
+Before anyone writes implementation code, Lean Intent turns your plain-language intent into a checked specification and keeps you in control of every contract decision (see [`INTENT.md`](INTENT.md) for project intent, standing invariants, and Radical Simplicity, and [`SPEC.md`](SPEC.md) for the full specification and workflow diagram):
 
 - **Catches weak or vacuous specifications early:** Proves your specification is non-trivial and rejects degenerate shortcuts before coding begins.
 - **Exposes hidden ambiguities with a blind second reading:** Independently formalizes your words in a fresh session and compares both specifications formally so disagreements surface up front.
-- **Keeps attribution honest in plain English:** Renders a readable restatement grounded in your mission and prior direction—without blocking implementation on sign-off ceremonies, escalating only genuine ambiguity, irreversible actions, or weakened guarantees or kept owner requirements—and proves your implementation fulfills the record.
+- **Keeps attribution honest in plain English:** Renders a readable restatement grounded in your intent (`INTENT.md`, or `MISSION.md` for open-ended grand-challenge scientific research programs) and prior direction—without blocking implementation on sign-off ceremonies, escalating only genuine ambiguity, irreversible actions, or weakened guarantees or kept owner requirements—and proves your implementation fulfills the record.
 
 ## Quick Install
 
@@ -52,6 +48,7 @@ For repositories opting into in-Lean `OwnersLog` confirmation provenance on top 
 
 ## Learn More & License
 
+- Project intent, standing invariants, and Radical Simplicity: [INTENT.md](INTENT.md)
 - Full specification, workflow diagram, CLI reference, module rules, checks, and Trusted Computing Base: [SPEC.md](SPEC.md)
 - Feature specifications & worked examples: [docs/intent-record.md](docs/intent-record.md) · [docs/](docs/) · [LeanIntentExamples/](LeanIntentExamples/)
 - Architecture Decision Records & agent skills: [docs/adr/README.md](docs/adr/README.md) · [skills/](skills/)
