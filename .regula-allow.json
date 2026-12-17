@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "allow": [
+    {
+      "rule": "RG3010",
+      "module": "LeanIntent.Print",
+      "imported": "LeanIntent.Print.Canon",
+      "reason": "Public API re-export hub exposing LeanIntent.Print.Canon alongside LeanIntent.Print."
+    },
+    {
+      "rule": "RG3010",
+      "module": "LeanIntent.Declared",
+      "imported": "LeanIntent.Declared.Handler",
+      "reason": "Two-phase public re-export hub exposing non-meta LeanIntent.Declared.Handler and LeanIntent.Degenerate declarations alongside meta deriving handler registration (ADR-0006)."
+    },
+    {
+      "rule": "RG3010",
+      "module": "LeanIntent.MachineDeclared",
+      "imported": "LeanIntent.MachineDeclared.Handler",
+      "reason": "Two-phase public re-export hub exposing non-meta LeanIntent.MachineDeclared.Handler and LeanIntent.Machines declarations alongside meta deriving handler registration (ADR-0006)."
+    },
+    {
+      "rule": "RG3010",
+      "module": "LeanIntent.BehaviourDeclared",
+      "imported": "LeanIntent.BehaviourDeclared.Handler",
+      "reason": "Two-phase public re-export hub exposing non-meta LeanIntent.BehaviourDeclared.Handler and LeanIntent.Behaviours declarations alongside meta deriving handler registration (ADR-0006)."
+    },
+    {
+      "rule": "RG3010",
+      "module": "LeanIntent.StructureDeclared",
+      "imported": "LeanIntent.StructureDeclared.Handler",
+      "reason": "Two-phase public re-export hub exposing non-meta LeanIntent.StructureDeclared.Handler and LeanIntent.Structures declarations alongside meta deriving handler registration (ADR-0006)."
+    }
+  ]
+}
