@@ -27,7 +27,7 @@ Furthermore, any downstream project gate that imports with `loadExts := false` a
 `LeanIntent.Execution.Read` must read an executable's built code without running the executable's `initialize` declarations in the checker's process (`loadExts := false`). `LeanIntent/Imported.lean` isolates that import inside `LeanIntent.Imported.stored`:
 
 - `stored (root : Name) (opts : Options) : IO Stored` calls `importModules #[{ module := root }] opts` (default `loadExts := false`), keeps the `Environment` strictly private inside the closure, and returns only a `Stored` record exposing five stateless fields:
-  - `contains : Name → Bool` (`Environment.contains`, `Environment.lean` lines `1329–1337`, reading `constants` built at lines `2814–2851`).
+  - `contains : Name → Bool` (`Environment.contains`, `Environment.lean` lines `1329–1330`, reading `constants` built at lines `2814–2851`).
   - `moduleOf : Name → Option Name` (`Environment.getModuleIdxFor?`, lines `1017–1019`, and `env.header.modules`, lines `163–172`, `2838–2851`).
   - `modules : Array (Name × Array Name)` (`env.header.modules` paired with `ModuleData.imports` from `env.header.moduleData`).
   - `irDecl? : Name → Option IR.Decl` (`IR.findEnvDecl`, `Lean/Compiler/IR/CompilerM.lean` lines `142–143`, reading module IR/olean entries populated unconditionally by `setImportedEntries` / `setImportedIREntries` at `Environment.lean` lines `2309–2347`, `2852`, `2859`, plus `declMapExt` whose `addImportedFn` is `fun _ => {}` at `CompilerM.lean` line `85`).
