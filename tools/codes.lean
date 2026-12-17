@@ -19,7 +19,7 @@ public unsafe def main (args : List String) : IO UInt32 := do
       if let some idx := env.getModuleIdx? m then
         if let some md := env.header.moduleData[idx.toNat]? then
           for c in md.constNames do
-            if !seen.contains c && env.getModuleIdxFor? c == some idx then
+            if !seen.contains c then
               seen := seen.insert c
               rootsArr := rootsArr.push c
     let roots := rootsArr.toList

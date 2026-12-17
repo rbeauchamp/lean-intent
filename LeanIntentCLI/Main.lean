@@ -194,14 +194,13 @@ def implDeclsOfModules (env : Environment) (implModules : List Name) : CoreM (Li
   return acc.reverse
 
 def collectBuiltCodeAuditRoots (env : Environment) (built : Array Name) : List Name := Id.run do
-  let privEnv := env.setExporting false
   let mut seen : Std.HashSet Name := {}
   let mut roots : Array Name := #[]
   for m in built do
-    if let some idx := privEnv.getModuleIdx? m then
-      if let some md := privEnv.header.moduleData[idx.toNat]? then
+    if let some idx := env.getModuleIdx? m then
+      if let some md := env.header.moduleData[idx.toNat]? then
         for c in md.constNames do
-          if !seen.contains c && privEnv.getModuleIdxFor? c == some idx then
+          if !seen.contains c then
             seen := seen.insert c
             roots := roots.push c
   return roots.toList
@@ -451,7 +450,7 @@ unsafe def runCheck (opts : CheckOpts) : IO UInt32 := do
           catch err =>
             allFindings := allFindings.push s!"[CONE] {← err.toMessageData.toString}"
       let auditCount ←
-        if ((← getEnv).getModuleIdxFor? ``LeanIntent.Ty.Stands).isSome then
+        if ((← getEnv).constants.map₁.findConstModIdxCached? ``LeanIntent.Ty.Stands).isSome then
           match collectBuiltCodeAuditRoots (← getEnv) built with
           | [] =>
             allFindings := allFindings.push "[CODES] the built modules declare no constant to audit"

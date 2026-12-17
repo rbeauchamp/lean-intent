@@ -123,7 +123,7 @@ unsafe def testsOfModule (path file : String) (mod : Name) (mods : Array Name)
     | some idx => s.insert idx
     | none => s
   let declared (c : Name) : Bool :=
-    match env.getModuleIdxFor? c with
+    match env.constants.map₁.findConstModIdxCached? c with
     | some idx => modIdxs.contains idx
     | none => env.contains c
   let isMacro (c : Name) : Bool := (env.find? c).any (·.type.isConstOf ``Macro)

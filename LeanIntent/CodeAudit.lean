@@ -133,12 +133,13 @@ end Decides
   return found
 
 @[expose] def relevantIn (env : Environment) (mods : Std.HashSet Nat) (c : Name) : Bool :=
-  match env.getModuleIdxFor? c with
-  | some i => mods.contains i.toNat
+  match env.constants.map₁.findConstModIdxCached? c with
+  | some i => mods.contains i
   | none => true
 
 @[expose] def generatedBy (env : Environment) (stands : Name) (c : Name) : Bool :=
-  (env.getModuleIdxFor? stands).isSome && env.getModuleIdxFor? c == env.getModuleIdxFor? stands &&
+  let m := env.constants.map₁.findConstModIdxCached? stands
+  m.isSome && env.constants.map₁.findConstModIdxCached? c == m &&
     (c == .str stands "rec" || c == .str stands "casesOn" || c == .str stands "recOn" ||
       (Name.str stands "below").isPrefixOf c)
 
@@ -324,7 +325,7 @@ structure Outcome where
 
 def audit (first : Name) (rest : List Name) : MetaM Outcome := askingIn fun env loaded => do
   let ks ← kinds
-  let some m := env.getModuleIdxFor? ``Ty.Stands
+  let some m := env.constants.map₁.findConstModIdxCached? ``Ty.Stands
     | throwError "the audit of declared types' codes runs in a module that imports `LeanIntent.Degenerate`"
   let relevant := relevantIn env (importers env m)
   let lookup := lookupIn env

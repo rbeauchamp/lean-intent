@@ -254,9 +254,9 @@ def axiomsOf (env : Environment) (c : Name) : IO (Array Name) :=
   (collectAxioms c : CoreM (Array Name)).toIO' { fileName := "<check>", fileMap := default } { env }
 
 def isLakeRuntimeAxiom (env : Environment) (a : Name) : Bool :=
-  match env.getModuleIdxFor? a with
+  match env.constants.map₁.findConstModIdxCached? a with
   | some idx =>
-    match env.header.moduleNames[idx.toNat]? with
+    match env.header.moduleNames[idx]? with
     | some m => m.getRoot == `Lake
     | none => false
   | none => false
@@ -2640,7 +2640,7 @@ def checkImports (env : Environment) (files : Array String) (mods : Array Name)
     Expr.foldConsts e deps fun c deps => Id.run do
       let mut deps := deps
       if let some c := getDepConst c then
-        if let some j := env.getModuleIdxFor? c then
+        if let some j := env.constants.map₁.findConstModIdxCached? c then
           let k' : NeedsKind := { k with isMeta := k.isMeta && !isDeclMeta' env c }
           if j != i then
             deps := deps.unionAt k' (.singleton j)
@@ -2792,38 +2792,39 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   let mut storedImports := false
   let mut holders : Std.HashMap Name Bool := {}
   let mut readers : Array Name := #[]
-  let mut seenBuilt : Std.HashSet Name := {}
+  let mut seenReaders : Std.HashSet Name := {}
+  let mut seenCompiled : Std.HashSet Name := {}
   for idx in builtIdxs do
     if let some md := env.header.moduleData[idx.toNat]? then
-      for c in md.constNames do
-        if !seenBuilt.contains c && env.getModuleIdxFor? c == some idx then
-          if let some ci := env.constants.find? c then
-            seenBuilt := seenBuilt.insert c
-            let mod := env.header.modules[idx.toNat]!.module
-            errs := errs ++ (← auditConstant env mod c ci)
-            let (names, faults) := loadsOf choices ci
-            if c == storedImport then
-              storedImports := names
-            else
-              for fault in faults do
-                errs := errs.push { rule := "LOADED", message := s!"{mod}: {c} {fault}" }
-            if pureIdxs.contains idx then
-              audited := audited + 1
-              if ci matches .defnInfo _ | .opaqueInfo _ then
-                let mut handed := false
-                for k in ci.type.getUsedConstants do
-                  let (holds, known) := (holdsEnv env k).run holders
-                  holders := known
-                  if holds then
-                    handed := true
-                    break
-                if handed then
-                  if written env c then
-                    readers := readers.push c
-                  if let some fault := readerFault env c ci then
-                    errs := errs.push { rule := "READERS", message := s!"{mod}: {c} {fault}" }
-              if (IR.findEnvDecl env c).isSome then
-                compiled := compiled.push c
+      let mod := env.header.modules[idx.toNat]!.module
+      for ci in md.constants do
+        let c := ci.name
+        errs := errs ++ (← auditConstant env mod c ci)
+        let (names, faults) := loadsOf choices ci
+        if c == storedImport then
+          storedImports := names
+        else
+          for fault in faults do
+            errs := errs.push { rule := "LOADED", message := s!"{mod}: {c} {fault}" }
+        if pureIdxs.contains idx then
+          audited := audited + 1
+          if ci matches .defnInfo _ | .opaqueInfo _ then
+            let mut handed := false
+            for k in ci.type.getUsedConstants do
+              let (holds, known) := (holdsEnv env k).run holders
+              holders := known
+              if holds then
+                handed := true
+                break
+            if handed then
+              if written env c && !seenReaders.contains c then
+                seenReaders := seenReaders.insert c
+                readers := readers.push c
+              if let some fault := readerFault env c ci then
+                errs := errs.push { rule := "READERS", message := s!"{mod}: {c} {fault}" }
+          if (IR.findEnvDecl env c).isSome && !seenCompiled.contains c then
+            seenCompiled := seenCompiled.insert c
+            compiled := compiled.push c
   if readers.isEmpty then
     errs := errs.push { rule := "READERS", message :=
       "no declaration a library file writes is seen to be handed an environment, though its readers are: the rule read nothing" }
