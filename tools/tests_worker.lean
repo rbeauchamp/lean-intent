@@ -64,8 +64,8 @@ def hasProjectDispatchCandidate (declared isMacro : Name → Bool) (env : Enviro
 
 def testTokens : List String :=
   ["#eval", "#eval!", "#guard", "#html", "run_cmd", "run_elab", "run_meta", "run_tac", "by_elab",
-   "test_extern", "native_decide", "#guard_msgs", "#guard_panic", "#guard_expr", "#check_simp",
-   "#check_tactic", "#check_tactic_failure"]
+   "test_extern", "native_decide", "postprocess_traces", "#guard_msgs", "#guard_panic",
+   "#guard_expr", "#check_simp", "#check_tactic", "#check_tactic_failure"]
 
 def otherTokens : List String :=
   ["#check", "#check_failure", "#check_assertions", "#synth", "#reduce", "#print", "#where",
