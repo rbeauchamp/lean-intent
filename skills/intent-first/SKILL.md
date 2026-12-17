@@ -1,7 +1,7 @@
 ---
 name: intent-first
 description: >-
-  Carry a deliverable of a Lean project from the owner's words to proved code with the specification settled first: write a Lean intent record from capture-intent's account, prove adequacy obligations, compare with an independent blind formalization in a fresh isolated session, and check against a plain-English restatement grounded in existing mission, docs, and prior direction (asking the owner only on genuine intent ambiguity, irreversible boundaries, or weakened guarantees or kept owner requirements) before proving the implementation against it.
+  Carry a deliverable of a Lean project from the owner's words to proved code with the specification settled first: write a Lean intent record from capture-intent's account, prove adequacy obligations, compare with an independent blind formalization in a fresh isolated session, and check against a plain-English restatement grounded in existing intent, docs, and prior direction (asking the owner only on genuine intent ambiguity, irreversible boundaries, or weakened guarantees or kept owner requirements) before proving the implementation against it.
   Load when a task, or the instructions of the Lean project you work in, ask for a deliverable to be built, changed or proved intent-first, or name this skill, an intent record or lean-intent's obligations, and when invoked by name.
 user-invocable: true
 ---
@@ -11,15 +11,15 @@ user-invocable: true
 Intent-first is intent-driven development in Lean 4: specify what is wanted as a formal `IntentRecord`, prove the specification adequate before writing code, and prove the implementation against it rather than testing it.
 
 A proof shows that code meets its specification, never that the specification says what the owner meant.
-This skill keeps the one gap no proof reaches—from plain-language intent to formal specification—small, independently audited by a blind second reading, and checked against a plain-English restatement grounded in existing mission, docs, and prior direction before writing and proving code against it.
+This skill keeps the one gap no proof reaches—from plain-language intent to formal specification—small, independently audited by a blind second reading, and checked against a plain-English restatement grounded in existing intent (`INTENT.md`, or `MISSION.md` for open-ended grand-challenge scientific research programs), docs, and prior direction before writing and proving code against it.
 
 By [capture-intent](../capture-intent/SKILL.md)'s authority division, a record of owner intent describes a system contract while an internal function's record is agent design derived from that contract.
-Act directly from existing mission, docs, and prior direction without pausing for mandatory owner confirmation; maintain strict honest attribution and escalate to the owner only on genuine intent ambiguity or the 2-rule permanent floor (Step 4).
+Act directly from existing intent, docs, and prior direction without pausing for mandatory owner confirmation; maintain strict honest attribution and escalate to the owner only on genuine intent ambiguity or the 2-rule permanent floor (Step 4).
 
 Each part has one owner:
 
 - [capture-intent](../capture-intent/SKILL.md) owns turning intent into a standalone operative account, honest attribution, and when to ask the owner.
-- The `lean-intent` library ([`README.md`](../../README.md), [`SPEC.md`](../../SPEC.md), `docs/`, `docs/adr/`) is authoritative for record definitions, obligations, and post-build checks.
+- The `lean-intent` library ([`INTENT.md`](../../INTENT.md), [`README.md`](../../README.md), [`SPEC.md`](../../SPEC.md), `docs/`, `docs/adr/`) is authoritative for project intent, record definitions, obligations, and post-build checks.
 - The host Lean project owns its build layout, axiom audits, and evidence rules.
 - Projects state `lean-intent`'s obligations as theorems of their own checked by the project's build; `LeanIntent.Required.Read.check` verifies `Required` coverage (`O2`, `O2Run`, `O3`, `O4`, `O5`, blind comparison, and `additional` theorems) against Lake's built modules, and optional `LeanIntent.Confirmation.Read.check` audits an opt-in `OwnersLog` when adopted.
 
@@ -29,7 +29,7 @@ Each part has one owner:
 - **Subject**: what an intent record describes, a value of a Lean type `W`; an implementation maps to a subject in Step 5.
 - **Intent record**: a `LeanIntent.IntentRecord W` with `shape`, named domain hypotheses `dom`, named properties `props` (`LeanIntent.Clause W`), and `vocab`. `r.Meets w` says `dom` and `props` hold of `w`; `r.Fulfilled w` says `props` hold wherever `dom` holds.
 - **Consequence**: a plain-English statement paired with its theorem (`∀ w, r.Meets w → P w`, `¬ r.Meets x`, `r.Meets y`, or `O5` freedom), plus trivial witnesses, unproved pairs/neighbours labelled unproved, and external-tool measurements. Step 4 assigns each consequence an honest attribution status against existing intent.
-- **Fork**: genuine ambiguity in owner intent, as [capture-intent](../capture-intent/SKILL.md) defines it—unsettled by existing mission, docs, and prior direction and materially changing what the owner gets. Internal design choices below the system contract are not forks; agents settle them against the mission and record them as decided on the owner's behalf.
+- **Fork**: genuine ambiguity in owner intent, as [capture-intent](../capture-intent/SKILL.md) defines it—unsettled by existing intent, docs, and prior direction and materially changing what the owner gets. Internal design choices below the system contract are not forks; agents settle them against the project's intent and record them as decided on the owner's behalf.
 - **Precondition-postcondition pair**: what a property demands for each externally chosen input (`LeanIntent.Pair`, `LeanIntent/Pairs.lean`, [docs/pairs.md](../../docs/pairs.md)), proved via `r.PairOf c q` or `Pair.whole r c` (`pairOf_whole`).
 - **Subject that can refuse**: one whose source or type admits declining/failing outcomes (errors, refusals, rejecting verdicts)—read from source and type, never from an implementation. An absent value that is itself a valid answer (such as a missing map key) is not a refusal.
 - **Act and preparation**: for an effectful subject, an act sets state that later responses can depend on (read from the effect type's cases, never from an implementation); a preparation is an earlier act a later response requires.
@@ -54,7 +54,7 @@ Every library file is a Lean `module` file; see [`SPEC.md#module-files`](../../S
 
 ## Step 1. From the owner's words to an intent record
 
-Apply [capture-intent](../capture-intent/SKILL.md) to the owner's words and existing mission/docs, start at the level where the owner holds intent, record provenance for adopted statements, write the `IntentRecord` in its own module before reading any implementation, and choose the matching `Shape`.
+Apply [capture-intent](../capture-intent/SKILL.md) to the owner's words and existing project intent (`INTENT.md`—or `MISSION.md` for open-ended grand-challenge scientific research programs, never both at the root; `VISION.md` is retired) and docs, start at the level where the owner holds intent, record provenance for adopted statements, write the `IntentRecord` in its own module before reading any implementation, and choose the matching `Shape`.
 Read the full normative procedure before executing Step 1: [references/step-1-and-2-adequacy.md#step-1-from-the-owners-words-to-an-intent-record](references/step-1-and-2-adequacy.md#step-1-from-the-owners-words-to-an-intent-record).
 
 ## Step 2. Prove the record adequate
@@ -69,11 +69,11 @@ Read the full normative procedure before executing Step 3: [references/step-3-an
 
 ## Step 4. Check the record against plain-English intent and record attribution
 
-Measure any external-tool consequences, write plain words last from the finished predicates, check every consequence against the plain-English restatement grounded in existing mission, docs, and prior direction, and record `Deliverable`, `AwaitingImplementation` (until Step 5 proves the implementation), and `Required` verified by `Implementation.Read.check` and `Required.Read.check` (or `lean-intent check`).
+Measure any external-tool consequences, write plain words last from the finished predicates, check every consequence against the plain-English restatement grounded in existing intent, docs, and prior direction, and record `Deliverable`, `AwaitingImplementation` (until Step 5 proves the implementation), and `Required` verified by `Implementation.Read.check` and `Required.Read.check` (or `lean-intent check`).
 
 **No mandatory confirmation pause:** Do not block building, proving, or merging waiting for explicit owner confirmation of a plain-English restatement, and never require a browser-comment URL or confirmation ceremony before implementing.
-Act directly from existing mission, docs, and prior direction, and ask the owner **only** when:
-1. Their intent is **genuinely ambiguous** (a real fork unsettled by existing mission, docs, or prior direction that materially changes what the owner receives); or
+Act directly from existing intent, docs, and prior direction, and ask the owner **only** when:
+1. Their intent is **genuinely ambiguous** (a real fork unsettled by existing intent, docs, or prior direction that materially changes what the owner receives); or
 2. An action crosses the **2-rule permanent floor**: un-revertible real-world/external/destructive/leak/blind-eval doors, or weakening verification, formal proof, security guarantees, or a kept owner requirement.
 
 **Honest attribution and opt-in `OwnersLog`:** Clearly distinguish owner-stated requirements from agent-derived specs and decisions (keeping `Explanation.restatement := .unconfirmed` under the default Git + ADR workflow, where `lean-intent check` skips `Confirmation.Read.check` cleanly).

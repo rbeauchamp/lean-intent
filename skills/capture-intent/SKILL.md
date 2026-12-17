@@ -24,7 +24,7 @@ Choose depth by what rests on the intent and how costly a misreading is to undo,
 
 - **Quick and reversible:** a small commitment (such as acting on "use the second proposal", a backlog note, or a wording change). Resolve referents, write anything durable so it stands alone, act, and report in one line.
 - **Task:** anything written into a brief, charter, steer, decision answer, issue, pull request, or pipeline intent. Apply the core procedure before anything relies on the account.
-- **Foundational:** a project's purpose, standing rule, or shared architecture. Apply the core procedure and actively attack the account's boundaries, failure modes, and feasibility yourself; do not insert a mandatory owner-confirmation pause when existing mission, docs, and prior direction settle the intent.
+- **Foundational:** a project's purpose, standing rule, or shared architecture. Apply the core procedure and actively attack the account's boundaries, failure modes, and feasibility yourself; do not insert a mandatory owner-confirmation pause when existing intent, docs, and prior direction settle the intent.
 
 When unsure between two depths, spend more of the receiver's effort (reading, checking), never more of the intender's attention.
 
@@ -32,7 +32,7 @@ When unsure between two depths, spend more of the receiver's effort (reading, ch
 
 1. **Establish the sources and authority.**
    Identify the intender, receiver, applicable authority, acceptance boundary, and current account being changed.
-   Read the standing rules, mission docs, original statements, corrections, and recorded decisions that govern the subject—not only the latest message.
+   Read the standing rules, project intent document (`INTENT.md`—or `MISSION.md` for open-ended grand-challenge scientific research programs, never both at the root; `VISION.md` is retired), original statements, corrections, and recorded decisions that govern the subject—not only the latest message.
    Follow decision-bearing references through their owners, record any missing or unreadable material source, and never treat an empty search as proof that no decision exists.
    Reuse a basis already read in this session while it is unchanged.
 
@@ -67,7 +67,7 @@ When unsure between two depths, spend more of the receiver's effort (reading, ch
    For defect fixes, derive obligations from causal origin rather than title or label.
 
 5. **Persist, then pass it on.**
-   Save the account and its provenance in their owning durable record before dispatch or any dependent effect (standing rules in agent instructions, project goals in README/mission docs, task accounts in the task record; chat is never the sole copy).
+   Save the account and its provenance in their owning durable record before dispatch or any dependent effect (standing rules in agent instructions, project goals in `INTENT.md`—or `MISSION.md` for open-ended grand-challenge scientific research programs, never both at the root—task accounts in the task record; chat is never the sole copy).
    Keep the operative intent account separate from build instructions.
    Before dispatch or any steer, check every formalization, narrowing, widening, or deferral against the account; fix mismatches or amend the account first with authority and reason.
    Take a verifier's acceptance input (such as a validation pipeline's intent) losslessly from an identified saved revision through its owning interface—never from a lossy summary, truncation, or unreviewed expansion.
@@ -92,11 +92,11 @@ Give the receiver the substance it needs rather than unreadable pointers, hand o
 
 **Act directly without mandatory confirmation pauses.**
 Do not block building, proving, or merging waiting for explicit owner confirmation of a plain-English restatement, and never require a browser-comment URL or confirmation ceremony before proceeding.
-Re-read existing mission documents, specs, and prior direction first; when they settle the work, decide, act, and report choices concisely with their reasons.
+Re-read existing intent documents (`INTENT.md`, or `MISSION.md` for open-ended grand-challenge scientific research programs), specs, and prior direction first; when they settle the work, decide, act, and report choices concisely with their reasons.
 The intender holds intent at the level of the system's contract—preconditions on inputs, postconditions on outcomes and mission results, and invariants (for a detail a receiver invented, intent sits one level up in the purpose it serves); specifications of internal functions below that contract are the receiver's design, owned and revisable by the receiver while the contract holds.
 
 **Ask the intender ONLY when:**
-1. **Intent is genuinely ambiguous:** unresolved meaning or a real fork—not settled by existing mission, docs, or prior direction—whose branches materially change what the intender receives (two independent readings disagreeing on an outcome the intender cares about is a strong signal).
+1. **Intent is genuinely ambiguous:** unresolved meaning or a real fork—not settled by existing intent, docs, or prior direction—whose branches materially change what the intender receives (two independent readings disagreeing on an outcome the intender cares about is a strong signal).
 2. **An action crosses the 2-rule permanent floor:**
    - **Un-revertible doors:** irreversible real-world, external, or destructive effects (discarding unlanded work, history-destroying pushes, deleting data/repos, ungranted publishing/outreach/spending); exposing personal, private, or confidential data, credentials, or secrets; or contaminating blind/holdout evaluations;
    - **Weakening guarantees:** weakening or removing verification, formal proof, security guarantees, or a kept intender/owner requirement (including trading quality or guarantees for cost or speed).
@@ -109,7 +109,7 @@ Silence is not confirmation, and a consequence the intender never saw is never t
 Every consequence carries one honest status:
 - **confirmed by the intender:** explicitly stated or confirmed by the intender (cite where and when);
 - **derived from the account:** entailed by what the intender stated under named assumptions (independent of whether the intender reviewed it);
-- **decided on the intender's behalf:** settled by the agent within existing direction and mission without crossing the 2-rule permanent floor (recorded with its reason tied to intent, never presented as the intender's own confirmation).
+- **decided on the intender's behalf:** settled by the agent within existing direction and project intent without crossing the 2-rule permanent floor (recorded with its reason tied to intent, never presented as the intender's own confirmation).
 
 A consequence that contradicts existing owner intent is a defect in the specification to fix; a requirement the intender stated that the formal record does not yet entail is a gap to close, never a proved theorem.
 
