@@ -328,8 +328,8 @@ def audit (first : Name) (rest : List Name) : MetaM Outcome := askingIn fun env 
     | throwError "the audit of declared types' codes runs in a module that imports `LeanIntent.Degenerate`"
   let relevant := relevantIn env (importers env m)
   let lookup := lookupIn env
-  let baseConsts := (env.setExporting false).constants
-  let constBound := baseConsts.map₂.foldl (fun k _ _ => k + 1) baseConsts.map₁.size
+  let importedBound := env.header.moduleData.foldl (fun k d => k + d.constNames.size) 0
+  let constBound := (env.setExporting false).constants.map₂.foldl (fun k _ _ => k + 1) importedBound
   let mut visited : Std.HashSet Name := {}
   let mut refs : Std.HashMap Name (List Name) := {}
   let mut candidates : Array (Name × ConstantInfo × Kind) := #[]

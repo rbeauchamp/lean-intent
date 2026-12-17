@@ -48,6 +48,6 @@ Warm thanks to [Matt Pocock](https://github.com/mattpocock) for the excellent or
 
 ## Consequences
 
-- Deleting `/--` docstrings removes their documentation text from Lean LSP hover tooltips (declarations keep their hover signatures and `#print` output, as Lean v4.36.0's `elabPrint` / `printIdCore` does not consult docstrings) and other docstring consumers; module specifications and non-obvious design rationale must live in `docs/` and `docs/adr/`.
+- Deleting `/--` docstrings removes their documentation text from Lean LSP hover tooltips (declarations keep their hover signatures and `#print` output, as Lean v4.37.1's `elabPrint` / `printIdCore` in `Lean/Elab/Print.lean:252–281` does not consult docstrings) and other docstring consumers; module specifications and non-obvious design rationale must live in `docs/` and `docs/adr/`.
 - Any documentation link referencing a removed module comment (such as `README.md`, `.no-mistakes.yaml`, and `docs/*.md`) must be updated in the same change that removes that comment.
 - Every legacy entry in `tools/comment-ratchet.json` is now drained to `[]` (#101), so every tracked `.lean` file carries zero Lean comments and `NO-COMMENTS` enforces a total ban across the codebase.

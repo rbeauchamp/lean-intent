@@ -24,6 +24,12 @@ def stored (root : Name) (opts : Options) : IO Stored := do
     modules := env.header.modules.mapIdx fun i mod =>
       (mod.module, ((env.header.moduleData[i]?.map (·.imports)).getD #[]).map (·.module))
     irDecl? := fun n => IR.findEnvDecl env n
-    constCount := env.const2ModIdx.size }
+    constCount := Id.run do
+      let mut n := 0
+      for h : i in [:env.header.moduleData.size] do
+        let d := env.header.moduleData[i]
+        n := n + d.constNames.size + d.extraConstNames.size +
+          (IR.declMapExt.getModuleIREntries env i).size
+      return n }
 
 end LeanIntent.Imported

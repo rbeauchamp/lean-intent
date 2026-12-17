@@ -584,7 +584,8 @@ def declSection (R : Reader) (lookup : Name → Option ConstantInfo)
 def definitions (R : Reader) (roots : List Name) (shown : NameSet) : MetaM String := asking do
   let own := R.own
   let env₀ ← getEnv
-  let limit := env₀.constants.map₂.foldl (fun k _ _ => k + 1) env₀.constants.map₁.size + 1
+  let importedBound := env₀.header.moduleData.foldl (fun k d => k + d.constNames.size) 0
+  let limit := env₀.constants.map₂.foldl (fun k _ _ => k + 1) importedBound + 1
   let mut eqns : NameMap (Name × Expr) := {}
   for _ in [0 : limit] do
     let (out, todo) ← askingIn fun env h => do
@@ -594,7 +595,7 @@ def definitions (R : Reader) (roots : List Name) (shown : NameSet) : MetaM Strin
       let eqn := fun c => match found.find? c with
         | some (_, t) => .eqn t
         | none => if (recursionKind env h c).isSome then .typeOnly else .value
-      let bound := env.constants.map₂.foldl (fun k _ _ => k + 1) env.constants.map₁.size + 1
+      let bound := env.constants.map₂.foldl (fun k _ _ => k + 1) importedBound + 1
       let out ← match meaning lookup eqn stop bound roots with
         | .ok out => pure out
         | .error (.unknown c) => throwError "cannot print {c}: it has no declaration here"

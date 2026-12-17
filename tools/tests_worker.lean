@@ -6,7 +6,7 @@ open Lean
 
 namespace TestsWorker
 
-def testsLean : String := "4.36.0"
+def testsLean : String := "4.37.1"
 
 def git (args : Array String) : IO String := do
   let o ← IO.Process.output { cmd := "git", args }
@@ -63,7 +63,7 @@ def hasProjectDispatchCandidate (declared isMacro : Name → Bool) (env : Enviro
     has Elab.Do.controlInfoElemAttribute
 
 def testTokens : List String :=
-  ["#eval", "#eval!", "#guard", "run_cmd", "run_elab", "run_meta", "run_tac", "by_elab",
+  ["#eval", "#eval!", "#guard", "#html", "run_cmd", "run_elab", "run_meta", "run_tac", "by_elab",
    "test_extern", "native_decide", "#guard_msgs", "#guard_panic", "#guard_expr", "#check_simp",
    "#check_tactic", "#check_tactic_failure"]
 

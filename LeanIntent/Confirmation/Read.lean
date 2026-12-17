@@ -46,25 +46,22 @@ def declaredWhere (mods : Array Name) (test : Expr → MetaM Bool) : MetaM (Arra
         throwError "the environment holds no module data for {m} (index {i})"
   let isReadable (ci : ConstantInfo) : Bool :=
     ci matches .defnInfo _ | .opaqueInfo _ | .axiomInfo _
+  let privEnv := env.setExporting false
   let consts := env.constants
-  let c2m := env.const2ModIdx
   let mut taken : Std.HashSet Name := {}
   let mut candidates : Array (Name × ConstantInfo) := #[]
   for (idx, data) in selected do
     let irNames := (IR.declMapExt.getModuleIREntries env idx).map (·.name)
     for names in #[data.constNames, data.extraConstNames, irNames] do
       for c in names do
-        if c2m[c]? == some idx && !taken.contains c then
+        if privEnv.getModuleIdxFor? c == some idx && !taken.contains c then
           if let some ci := consts.find? c then
             if isReadable ci then
               taken := taken.insert c
               candidates := candidates.push (c, ci)
   if includeMain then
     candidates := consts.map₂.foldl (init := candidates) fun acc c ci =>
-      if isReadable ci && !c2m.contains c then acc.push (c, ci) else acc
-    if consts.stage₁ then
-      candidates := consts.map₁.fold (init := candidates) fun acc c ci =>
-        if isReadable ci && !c2m.contains c then acc.push (c, ci) else acc
+      if isReadable ci && (privEnv.getModuleIdxFor? c).isNone then acc.push (c, ci) else acc
   let mut found := #[]
   for (c, ci) in candidates do
     if ← test (← readWhnf ci.type) then

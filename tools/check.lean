@@ -271,7 +271,7 @@ def auditConstant (env : Environment) (mod : Name) (c : Name) (ci : ConstantInfo
       errs := errs.push (reject s!"rests on the axiom {a}")
   return errs
 
-def testsLean : String := "4.36.0"
+def testsLean : String := "4.37.1"
 
 def testsWorkerFile : String := "tools/tests_worker.lean"
 
@@ -2786,34 +2786,38 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   let mut storedImports := false
   let mut holders : Std.HashMap Name Bool := {}
   let mut readers : Array Name := #[]
-  for (c, ci) in env.constants.map₁.toList do
-    if let some idx := env.getModuleIdxFor? c then
-      if builtIdxs.contains idx then
-        let mod := env.header.modules[idx.toNat]!.module
-        errs := errs ++ (← auditConstant env mod c ci)
-        let (names, faults) := loadsOf choices ci
-        if c == storedImport then
-          storedImports := names
-        else
-          for fault in faults do
-            errs := errs.push { rule := "LOADED", message := s!"{mod}: {c} {fault}" }
-        if pureIdxs.contains idx then
-          audited := audited + 1
-          if ci matches .defnInfo _ | .opaqueInfo _ then
-            let mut handed := false
-            for k in ci.type.getUsedConstants do
-              let (holds, known) := (holdsEnv env k).run holders
-              holders := known
-              if holds then
-                handed := true
-                break
-            if handed then
-              if written env c then
-                readers := readers.push c
-              if let some fault := readerFault env c ci then
-                errs := errs.push { rule := "READERS", message := s!"{mod}: {c} {fault}" }
-          if (IR.findEnvDecl env c).isSome then
-            compiled := compiled.push c
+  let mut seenBuilt : Std.HashSet Name := {}
+  for idx in builtIdxs do
+    if let some md := env.header.moduleData[idx.toNat]? then
+      for c in md.constNames do
+        if !seenBuilt.contains c && env.getModuleIdxFor? c == some idx then
+          if let some ci := env.constants.find? c then
+            seenBuilt := seenBuilt.insert c
+            let mod := env.header.modules[idx.toNat]!.module
+            errs := errs ++ (← auditConstant env mod c ci)
+            let (names, faults) := loadsOf choices ci
+            if c == storedImport then
+              storedImports := names
+            else
+              for fault in faults do
+                errs := errs.push { rule := "LOADED", message := s!"{mod}: {c} {fault}" }
+            if pureIdxs.contains idx then
+              audited := audited + 1
+              if ci matches .defnInfo _ | .opaqueInfo _ then
+                let mut handed := false
+                for k in ci.type.getUsedConstants do
+                  let (holds, known) := (holdsEnv env k).run holders
+                  holders := known
+                  if holds then
+                    handed := true
+                    break
+                if handed then
+                  if written env c then
+                    readers := readers.push c
+                  if let some fault := readerFault env c ci then
+                    errs := errs.push { rule := "READERS", message := s!"{mod}: {c} {fault}" }
+              if (IR.findEnvDecl env c).isSome then
+                compiled := compiled.push c
   if readers.isEmpty then
     errs := errs.push { rule := "READERS", message :=
       "no declaration a library file writes is seen to be handed an environment, though its readers are: the rule read nothing" }

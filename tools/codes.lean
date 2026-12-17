@@ -13,9 +13,16 @@ public unsafe def main (args : List String) : IO UInt32 := do
     initSearchPath (← findSysroot)
     enableInitializersExecution
     let env ← importModules (mods.map fun m => { module := m }) {} (loadExts := true)
-    let idxs := mods.filterMap env.getModuleIdx?
-    let roots := env.constants.map₁.toList.filterMap fun (c, _) =>
-      (env.getModuleIdxFor? c).bind fun i => if idxs.contains i then some c else none
+    let mut seen : Std.HashSet Name := {}
+    let mut rootsArr : Array Name := #[]
+    for m in mods do
+      if let some idx := env.getModuleIdx? m then
+        if let some md := env.header.moduleData[idx.toNat]? then
+          for c in md.constNames do
+            if !seen.contains c && env.getModuleIdxFor? c == some idx then
+              seen := seen.insert c
+              rootsArr := rootsArr.push c
+    let roots := rootsArr.toList
     let first :: rest := roots
       | IO.println "the modules declare no constant to audit"
         return 1

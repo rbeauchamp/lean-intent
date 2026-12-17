@@ -193,10 +193,18 @@ def implDeclsOfModules (env : Environment) (implModules : List Name) : CoreM (Li
       throwError "no implementation declarations found in excluded module {modName}"
   return acc.reverse
 
-def collectBuiltCodeAuditRoots (env : Environment) (built : Array Name) : List Name :=
-  let idxs := built.filterMap env.getModuleIdx?
-  env.constants.map₁.toList.filterMap fun (c, _) =>
-    (env.getModuleIdxFor? c).bind fun i => if idxs.contains i then some c else none
+def collectBuiltCodeAuditRoots (env : Environment) (built : Array Name) : List Name := Id.run do
+  let privEnv := env.setExporting false
+  let mut seen : Std.HashSet Name := {}
+  let mut roots : Array Name := #[]
+  for m in built do
+    if let some idx := privEnv.getModuleIdx? m then
+      if let some md := privEnv.header.moduleData[idx.toNat]? then
+        for c in md.constNames do
+          if !seen.contains c && privEnv.getModuleIdxFor? c == some idx then
+            seen := seen.insert c
+            roots := roots.push c
+  return roots.toList
 
 def auditBuiltAxioms (built : Array Name) : CoreM (Nat × Array String) := do
   let env ← getEnv
