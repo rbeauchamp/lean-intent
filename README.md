@@ -1,6 +1,6 @@
 # Lean Intent
 
-[![CI](https://github.com/rbeauchamp/lean-intent/actions/workflows/check.yml/badge.svg)](https://github.com/rbeauchamp/lean-intent/actions/workflows/check.yml) [![Latest Release](https://img.shields.io/github/v/release/rbeauchamp/lean-intent)](https://github.com/rbeauchamp/lean-intent/releases/latest) [![Lean v4.36.0](https://img.shields.io/badge/Lean-v4.36.0-blue)](lean-toolchain) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![Antigravity Plugin](https://img.shields.io/badge/Antigravity-plugin-0f172a)](plugin.json)
+[![CI](https://github.com/rbeauchamp/lean-intent/actions/workflows/check.yml/badge.svg)](https://github.com/rbeauchamp/lean-intent/actions/workflows/check.yml) [![Latest Release](https://img.shields.io/github/v/release/rbeauchamp/lean-intent)](https://github.com/rbeauchamp/lean-intent/releases/latest) [![Lean v4.37.1](https://img.shields.io/badge/Lean-v4.37.1-blue)](lean-toolchain) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![Antigravity Plugin](https://img.shields.io/badge/Antigravity-plugin-0f172a)](plugin.json)
 
 Formal verification proves that code meets its specification, never that the specification says what its owner meant. Lean Intent helps Lean projects—and the coding assistants working in them—settle what is actually wanted before any code is written, with zero external dependencies and zero tests.
 
@@ -20,7 +20,7 @@ Install the Antigravity plugin (bundles the `capture-intent` and `intent-first` 
 agy plugin install https://github.com/rbeauchamp/lean-intent
 ```
 
-Add the zero-dependency Lean 4 (`v4.36.0`) library to your project's `lakefile.toml`, replacing `<latest-release-tag>` with a signed release tag from [GitHub Releases](https://github.com/rbeauchamp/lean-intent/releases/latest):
+Add the zero-dependency Lean 4 (`v4.37.1`) library to your project's `lakefile.toml`, replacing `<latest-release-tag>` with a signed release tag from [GitHub Releases](https://github.com/rbeauchamp/lean-intent/releases/latest):
 
 ```toml
 [[require]]
@@ -31,7 +31,7 @@ rev = "<latest-release-tag>"
 
 ### Updating
 
-Antigravity does not auto-update URL-installed plugins; reinstall the plugin and advance your Lake pin (see [upgrade notes](SPEC.md#toolchain-compatibility-and-upgrading) for Lean `v4.35.0` or upgrading from `import LeanIntent`):
+Antigravity does not auto-update URL-installed plugins; reinstall the plugin and advance your Lake pin (see [upgrade notes](SPEC.md#toolchain-compatibility-and-upgrading) for Lean `v4.36.0` / `v4.35.0` or upgrading from `import LeanIntent`):
 
 ```sh
 agy plugin uninstall lean-intent && agy plugin install https://github.com/rbeauchamp/lean-intent

@@ -19,11 +19,11 @@ open Lean Meta LeanIntent.Render LeanIntent.Confirmation.Read LeanIntent.Impleme
 
 def ownDeclaration (c : Name) : MetaM (Name × ConstantInfo) := asking do
   let env ← getEnv
-  match env.getModuleIdxFor? c with
+  match env.constants.map₁.findConstModIdxCached? c with
   | some idx =>
-    let some m := Confirmation.Read.moduleName? env.header idx.toNat
-      | throwError "the environment records no module of index {idx.toNat}, which declares {c}"
-    match env.header.moduleData[idx.toNat]?.bind (·.constants.find? (·.name == c)) with
+    let some m := Confirmation.Read.moduleName? env.header idx
+      | throwError "the environment records no module of index {idx}, which declares {c}"
+    match env.header.moduleData[idx]?.bind (·.constants.find? (·.name == c)) with
     | some own => return (m, own)
     | none =>
       throwError "the environment records {c} under the module {m}, which does not itself declare \

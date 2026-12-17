@@ -11,11 +11,11 @@ open Lean Meta LeanIntent.Render LeanIntent.Confirmation.Read
 
 def moduleOf (c : Name) : MetaM Name := asking do
   let env ← getEnv
-  match env.getModuleIdxFor? c with
+  match env.constants.map₁.findConstModIdxCached? c with
   | some idx =>
-    match Confirmation.Read.moduleName? env.header idx.toNat with
+    match Confirmation.Read.moduleName? env.header idx with
     | some m => return m
-    | none => throwError "the environment records no module of index {idx.toNat}, which declares {c}"
+    | none => throwError "the environment records no module of index {idx}, which declares {c}"
   | none =>
     unless env.contains c do throwError "unknown constant {c}"
     return env.mainModule

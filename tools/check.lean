@@ -25,6 +25,8 @@ def noCommentsRatchetFile : String := "tools/comment-ratchet.json"
 
 def regulaPinFile : String := "tools/regula.pin"
 
+def regulaAllowFile : String := ".regula-allow.json"
+
 def regulaRepoUrl : String := "https://github.com/rbeauchamp/regula.git"
 
 def regulaProfile : String := "standard-logical"
@@ -252,9 +254,9 @@ def axiomsOf (env : Environment) (c : Name) : IO (Array Name) :=
   (collectAxioms c : CoreM (Array Name)).toIO' { fileName := "<check>", fileMap := default } { env }
 
 def isLakeRuntimeAxiom (env : Environment) (a : Name) : Bool :=
-  match env.getModuleIdxFor? a with
+  match env.constants.map₁.findConstModIdxCached? a with
   | some idx =>
-    match env.header.moduleNames[idx.toNat]? with
+    match env.header.moduleNames[idx]? with
     | some m => m.getRoot == `Lake
     | none => false
   | none => false
@@ -271,7 +273,7 @@ def auditConstant (env : Environment) (mod : Name) (c : Name) (ci : ConstantInfo
       errs := errs.push (reject s!"rests on the axiom {a}")
   return errs
 
-def testsLean : String := "4.36.0"
+def testsLean : String := "4.37.1"
 
 def testsWorkerFile : String := "tools/tests_worker.lean"
 
@@ -1549,8 +1551,12 @@ def resolveScratchParent : IO System.FilePath := do
   return System.FilePath.mk "/tmp"
 
 def checkRegula (mods : Array Name) : IO (Array Rejection) := do
-  if let some err ← checkCommittedRegularFile regulaPinFile then
-    return #[{ rule := "REGULA", message := err }]
+  let mut admissionErrs : Array Rejection := #[]
+  for path in [regulaPinFile, regulaAllowFile] do
+    if let some err ← checkCommittedRegularFile path then
+      admissionErrs := admissionErrs.push { rule := "REGULA", message := err }
+  unless admissionErrs.isEmpty do
+    return admissionErrs
   let pin ← readRegulaPin
   let regulaDir ← ensureRegulaDir pin
   let pkg ← CanonicalPosixPath.ofRealPath "REGULA" "resolved package directory" "." false
@@ -2634,7 +2640,7 @@ def checkImports (env : Environment) (files : Array String) (mods : Array Name)
     Expr.foldConsts e deps fun c deps => Id.run do
       let mut deps := deps
       if let some c := getDepConst c then
-        if let some j := env.getModuleIdxFor? c then
+        if let some j := env.constants.map₁.findConstModIdxCached? c then
           let k' : NeedsKind := { k with isMeta := k.isMeta && !isDeclMeta' env c }
           if j != i then
             deps := deps.unionAt k' (.singleton j)
@@ -2786,10 +2792,13 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
   let mut storedImports := false
   let mut holders : Std.HashMap Name Bool := {}
   let mut readers : Array Name := #[]
-  for (c, ci) in env.constants.map₁.toList do
-    if let some idx := env.getModuleIdxFor? c then
-      if builtIdxs.contains idx then
-        let mod := env.header.modules[idx.toNat]!.module
+  let mut seenReaders : Std.HashSet Name := {}
+  let mut seenCompiled : Std.HashSet Name := {}
+  for idx in builtIdxs do
+    if let some md := env.header.moduleData[idx.toNat]? then
+      let mod := env.header.modules[idx.toNat]!.module
+      for ci in md.constants do
+        let c := ci.name
         errs := errs ++ (← auditConstant env mod c ci)
         let (names, faults) := loadsOf choices ci
         if c == storedImport then
@@ -2808,11 +2817,13 @@ unsafe def check (opts : CheckOpts) : IO (Array Rejection) := do
                 handed := true
                 break
             if handed then
-              if written env c then
+              if written env c && !seenReaders.contains c then
+                seenReaders := seenReaders.insert c
                 readers := readers.push c
               if let some fault := readerFault env c ci then
                 errs := errs.push { rule := "READERS", message := s!"{mod}: {c} {fault}" }
-          if (IR.findEnvDecl env c).isSome then
+          if (IR.findEnvDecl env c).isSome && !seenCompiled.contains c then
+            seenCompiled := seenCompiled.insert c
             compiled := compiled.push c
   if readers.isEmpty then
     errs := errs.push { rule := "READERS", message :=

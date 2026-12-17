@@ -124,8 +124,8 @@ def Reader.foreignKinds (R : Reader) (stx : Syntax) : MetaM NameSet := asking do
   for s in stx.topDown do
     let k := s.getKind
     if env.contains k then
-      match env.getModuleIdxFor? k with
-      | some idx => unless R.own[idx.toNat]?.getD false do found := found.insert k
+      match env.constants.map₁.findConstModIdxCached? k with
+      | some idx => unless R.own[idx]?.getD false do found := found.insert k
       | none => found := found.insert k
   return found
 
@@ -358,8 +358,8 @@ def leanOwnModules : MetaM (Array Bool) := asking do
 
 @[expose] def stopAt (env : Environment) (own : Array Bool) (shown : NameSet) (c : Name) : Bool :=
   shown.contains c ||
-    match env.getModuleIdxFor? c with
-    | some idx => own[idx.toNat]?.getD false
+    match env.constants.map₁.findConstModIdxCached? c with
+    | some idx => own[idx]?.getD false
     | none => false
 
 @[expose] def univWords : List Name → String
@@ -455,7 +455,7 @@ end Recursion
 
 private def importedModule? (env : Environment) (_h : Loaded env) (c : Name) :
     Option EffectiveImport :=
-  (env.getModuleIdxFor? c).bind fun idx => env.header.modules[idx.toNat]?
+  (env.constants.map₁.findConstModIdxCached? c).bind fun idx => env.header.modules[idx]?
 
 private def throwUnexposedDef {α : Type} (c : Name) (isRec : Bool) : MetaM α :=
     askingIn fun env h => do
@@ -584,7 +584,8 @@ def declSection (R : Reader) (lookup : Name → Option ConstantInfo)
 def definitions (R : Reader) (roots : List Name) (shown : NameSet) : MetaM String := asking do
   let own := R.own
   let env₀ ← getEnv
-  let limit := env₀.constants.map₂.foldl (fun k _ _ => k + 1) env₀.constants.map₁.size + 1
+  let importedBound := env₀.header.moduleData.foldl (fun k d => k + d.constNames.size) 0
+  let limit := env₀.constants.map₂.foldl (fun k _ _ => k + 1) importedBound + 1
   let mut eqns : NameMap (Name × Expr) := {}
   for _ in [0 : limit] do
     let (out, todo) ← askingIn fun env h => do
@@ -594,7 +595,7 @@ def definitions (R : Reader) (roots : List Name) (shown : NameSet) : MetaM Strin
       let eqn := fun c => match found.find? c with
         | some (_, t) => .eqn t
         | none => if (recursionKind env h c).isSome then .typeOnly else .value
-      let bound := env.constants.map₂.foldl (fun k _ _ => k + 1) env.constants.map₁.size + 1
+      let bound := env.constants.map₂.foldl (fun k _ _ => k + 1) importedBound + 1
       let out ← match meaning lookup eqn stop bound roots with
         | .ok out => pure out
         | .error (.unknown c) => throwError "cannot print {c}: it has no declaration here"
@@ -613,8 +614,8 @@ def definitions (R : Reader) (roots : List Name) (shown : NameSet) : MetaM Strin
       let env ← getEnv
       let lookup := fun c => (env.setExporting false).find? c
       let isLibrary (c : Name) : Bool := R.form == .readable &&
-        match env.getModuleIdxFor? c with
-        | some idx => (env.header.modules[idx.toNat]?.map (·.module.getRoot)) == some `LeanIntent
+        match env.constants.map₁.findConstModIdxCached? c with
+        | some idx => (env.header.modules[idx]?.map (·.module.getRoot)) == some `LeanIntent
         | none => false
       let isGenerated (c : Name) : Bool := R.form == .readable &&
         (isMatcherCore env c || isCasesOnRecursor env c)
@@ -768,10 +769,10 @@ def notationPart (R : Reader) : MetaM String := asking do
   if kinds.isEmpty then return ""
   let env ← getEnv
   let lines ← kinds.mapM fun k => do
-    match env.getModuleIdxFor? k with
+    match env.constants.map₁.findConstModIdxCached? k with
     | some idx =>
-      let some md := env.header.modules[idx.toNat]?
-        | throwError "unknown module index {idx.toNat} for notation {k}"
+      let some md := env.header.modules[idx]?
+        | throwError "unknown module index {idx} for notation {k}"
       return s!"- `{k}`, declared in {md.module}\n"
     | none => return s!"- `{k}`, declared in the file that made this text\n"
   return s!"## Notation from outside Lean's own libraries\n\nThe statements above use this notation, \

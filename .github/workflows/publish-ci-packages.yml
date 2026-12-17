@@ -280,9 +280,9 @@ jobs:
             echo "::error::lean-toolchain must be a regular non-symlink file"
             exit 1
           fi
-          expected_pin="leanprover/lean4:v4.36.0"
-          version="4.36.0"
-          sha256="92a996be487b48e1c2f2985be6b150490475c94d02f5a5e26665a9dab780902a"
+          expected_pin="leanprover/lean4:v4.37.1"
+          version="4.37.1"
+          sha256="989267d989e6fa830df3106dc5fccddc97abf63e3ad9e19e697f47df62e5094c"
           if ! printf '%s\n' "$expected_pin" | cmp -s lean-toolchain - \
              && ! printf '%s' "$expected_pin" | cmp -s lean-toolchain -; then
             echo "::error::lean-toolchain does not match pinned release $expected_pin"

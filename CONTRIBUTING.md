@@ -6,7 +6,7 @@ Because [`plugin.json`](plugin.json) sits at the repository root (and `agy plugi
 
 ## Toolchain and checks
 
-`lean-intent` pins its Lean release in [`lean-toolchain`](lean-toolchain) (`v4.36.0`) and permits no external Lake dependencies ([`lakefile.toml`](lakefile.toml)). Before opening or updating a pull request, run the full repository checks and plugin/launcher validation from the repository root:
+`lean-intent` pins its Lean release in [`lean-toolchain`](lean-toolchain) (`v4.37.1`) and permits no external Lake dependencies ([`lakefile.toml`](lakefile.toml)). Before opening or updating a pull request, run the full repository checks and plugin/launcher validation from the repository root:
 
 ```sh
 lean --run tools/check.lean
@@ -61,7 +61,7 @@ When working in a cloud environment that cannot run the local `no-mistakes` pipe
 
 ## Cloud build toolchain notes
 
-[`lean-toolchain`](lean-toolchain) pins the Lean release (`v4.36.0`). [`.github/workflows/check.yml`](.github/workflows/check.yml) installs the SHA-256-verified Linux release archive matching [`lean-toolchain`](lean-toolchain) directly from GitHub Releases; environments using `elan` instead require network access to `release.lean-lang.org` and `releases.lean-lang.org`.
+[`lean-toolchain`](lean-toolchain) pins the Lean release (`v4.37.1`). [`.github/workflows/check.yml`](.github/workflows/check.yml) installs the SHA-256-verified Linux release archive matching [`lean-toolchain`](lean-toolchain) directly from GitHub Releases; environments using `elan` instead require network access to `release.lean-lang.org` and `releases.lean-lang.org`.
 
 ## Documentation SSOT Ownership Map
 
