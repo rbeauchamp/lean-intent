@@ -4,8 +4,8 @@
 # and from .github/workflows/release.yml on v* tag pushes), and manual workflow_dispatch runs.
 # Direct push-to-main runs are omitted because `main` enforces strict up-to-date required PR checks
 # on `lean` and .github/workflows/publish-ci-packages.yml already invokes this workflow via
-# workflow_call on pushes to main. Together with the local no-mistakes validation
-# (.no-mistakes.yaml, `commands.test`), this enforces all repository checks on every change.
+# workflow_call on pushes to main. Together with the local vandv validation
+# (.vandv.yaml, `commands.verify`), this enforces all repository checks on every change.
 #
 # Security & merge-base hardening: runs with read-only contents permissions, persist-credentials:
 # false, full Git history (fetch-depth: 0), conditional exact-ref population of
