@@ -93,7 +93,7 @@ Give the receiver the substance it needs rather than unreadable pointers, hand o
 **Act directly without mandatory confirmation pauses.**
 Do not block building, proving, or merging waiting for explicit owner confirmation of a plain-English restatement, and never require a browser-comment URL or confirmation ceremony before proceeding.
 Re-read existing intent documents (`INTENT.md`, or `MISSION.md` for open-ended grand-challenge scientific research programs), specs, and prior direction first; when they settle the work, decide, act, and report choices concisely with their reasons.
-The intender holds intent at the level of the system's contract—preconditions on inputs, postconditions on outcomes and mission results, and invariants (for a detail a receiver invented, intent sits one level up in the purpose it serves); specifications of internal functions below that contract are the receiver's design, owned and revisable by the receiver while the contract holds.
+The intender holds intent at the level of the system's contract—preconditions on inputs, postconditions on outcomes and intent results, and invariants (for a detail a receiver invented, intent sits one level up in the purpose it serves); specifications of internal functions below that contract are the receiver's design, owned and revisable by the receiver while the contract holds.
 
 **Ask the intender ONLY when:**
 1. **Intent is genuinely ambiguous:** unresolved meaning or a real fork—not settled by existing intent, docs, or prior direction—whose branches materially change what the intender receives (two independent readings disagreeing on an outcome the intender cares about is a strong signal).
@@ -102,7 +102,7 @@ The intender holds intent at the level of the system's contract—preconditions 
    - **Weakening guarantees:** weakening or removing verification, formal proof, security guarantees, or a kept intender/owner requirement (including trading quality or guarantees for cost or speed).
 
 When asking, ask one sharp plain-English question naming the ambiguity or boundary, each option's concrete consequences, and a guarantee-preserving recommendation with evidence, while continuing compatible work that does not depend on the answer.
-Never recommend weakening a guarantee, check, or scope for speed when a mission-compliant path preserves all commitments.
+Never recommend weakening a guarantee, check, or scope for speed when an intent-compliant path preserves all commitments.
 
 **Keep attribution strictly honest.**
 Silence is not confirmation, and a consequence the intender never saw is never their endorsement.

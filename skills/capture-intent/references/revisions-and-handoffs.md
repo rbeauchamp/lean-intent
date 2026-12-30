@@ -15,12 +15,12 @@ A revision never silently overwrites a change made since its author's basis, and
 The basis includes every decision-bearing definition and assumption the account imports, so unchanged text over a changed definition is a new revision.
 
 **Handling revisions without mandatory confirmation pauses:**
-Act directly from existing mission, docs, and prior direction without blocking on explicit owner confirmation gates, and attribute every revision honestly:
+Act directly from existing intent, docs, and prior direction without blocking on explicit owner confirmation gates, and attribute every revision honestly:
 - **Owner-stated revisions:** an unambiguous later instruction from the intender replaces an earlier requirement (even without naming the old record); record what it supersedes and the affected dependents.
-- **Agent-derived revisions and defect fixes:** refinements, clarifications, and defect or loophole fixes grounded in existing mission, docs, and prior direction proceed autonomously and are explicitly recorded as *decided on the intender's behalf* with their reason tied to intent—never presented as confirmed by the intender.
+- **Agent-derived revisions and defect fixes:** refinements, clarifications, and defect or loophole fixes grounded in existing intent, docs, and prior direction proceed autonomously and are explicitly recorded as *decided on the intender's behalf* with their reason tied to intent—never presented as confirmed by the intender.
 - **Editorial or factual corrections:** edits that change nothing the account requires, allows, or rules out are made directly and explicitly marked as factual corrections with their reason, without rewriting prior statements.
 
-Pause to ask the intender **only** when a revision faces genuine intent ambiguity (such as an indirect or lower-authority contradiction with a recorded owner requirement, or a real fork unsettled by mission/docs) or crosses the **2-rule permanent floor** (un-revertible real-world/external/destructive/leak/blind-eval doors, or weakening verification, formal proof, security guarantees, or a kept owner requirement).
+Pause to ask the intender **only** when a revision faces genuine intent ambiguity (such as an indirect or lower-authority contradiction with a recorded owner requirement, or a real fork unsettled by intent/docs) or crosses the **2-rule permanent floor** (un-revertible real-world/external/destructive/leak/blind-eval doors, or weakening verification, formal proof, security guarantees, or a kept owner requirement).
 A consequence decided on the intender's behalf is the receiver's design, which the receiver may revise with a recorded reason while owner-stated requirements still hold.
 
 **Evidence applicability and provenance custody:**
@@ -40,7 +40,7 @@ Keep intent in the form given (words, demonstration, formal object, interaction)
 Where intent is already formal, preserve its semantic domain, definitions, environment assumptions, required inputs, progress, authority, resource envelope, and trusted boundaries, and connect its proofs to the delivered implementation.
 Where two authoritative representations of one intent both have formal semantics, their equivalence is a proof obligation; for a delegated implementation, prove both refinement and realizability, since subset inclusion alone admits an impossible or idle child contract.
 
-For multiple receivers, give each the shared purpose, its own obligation and resource share, and the environment and coordination assumptions under which their contracts compose to the mission; replication never multiplies authority or resource grants, and disjoint files alone do not establish safe composition.
+For multiple receivers, give each the shared purpose, its own obligation and resource share, and the environment and coordination assumptions under which their contracts compose to the intent; replication never multiplies authority or resource grants, and disjoint files alone do not establish safe composition.
 For multiple intenders, apply their authorized combination and conflict procedure: intersecting proposals, counting copies of one principal, or picking the most ambitious statement creates no authority; isolate conflicting cores, continue compatible authorized work, and surface genuine conflicts to whoever may decide them.
 
 For blind independent discovery rounds, give every peer the same primary facts and prompt without your conclusions, seal your own draft before seeing theirs, and disclose any earlier exposure; cross-review rounds exchange conclusions explicitly under their owning protocol.
