@@ -1,14 +1,16 @@
-# Runs the repository's checks (tools/check.lean and empty tools/check.lean --tests) on GitHub's
-# machines for every pull request, reusable workflow_call runs (from
-# .github/workflows/publish-ci-packages.yml on main pushes, v* tag pushes, and manual dispatches,
-# and from .github/workflows/release.yml on v* tag pushes), and manual workflow_dispatch runs.
-# Direct push-to-main runs are omitted because `main` enforces strict up-to-date required PR checks
-# on `lean` and .github/workflows/publish-ci-packages.yml already invokes this workflow via
-# workflow_call on pushes to main. Together with the local vandv validation
-# (.vandv.yaml, `commands.verify`), this enforces all repository checks on every change.
+# Runs the repository's checks (tools/check.lean and empty tools/check.lean --list-forbidden-tests)
+# on GitHub's machines for every pull request, reusable workflow_call runs (from
+# .github/workflows/publish-ci-packages.yml on package-affecting main pushes, v* tag pushes, and
+# manual dispatches, and from .github/workflows/release.yml on v* tag pushes), and manual
+# workflow_dispatch runs. Direct push-to-main runs are omitted because `main` enforces strict
+# up-to-date required PR checks on `lean` (and .github/workflows/publish-ci-packages.yml invokes
+# this workflow via workflow_call on package-affecting pushes to main). Together with the local
+# vandv validation (.vandv.yaml, `commands.verify`), this enforces all repository checks on every
+# change.
 #
-# Security & merge-base hardening: runs with read-only contents permissions, persist-credentials:
-# false, full Git history (fetch-depth: 0), conditional exact-ref population of
+# Security & merge-base hardening: runs with empty top-level permissions (`permissions: {}`),
+# job-level read-only contents permissions (`contents: read`) and `timeout-minutes: 25` on `lean`,
+# persist-credentials: false, full Git history (fetch-depth: 0), conditional exact-ref population of
 # `refs/remotes/origin/main` from `origin`'s verified `refs/heads/main` (`git ls-remote`,
 # `git fetch --no-tags`, `FETCH_HEAD` exact-ref/OID check, `FETCH_HEAD^{commit}`, and
 # `git update-ref --no-deref`) when absent or not a commit, explicit `--base-ref` distinguishing
@@ -27,12 +29,14 @@ on:
   workflow_call:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   lean:
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -292,7 +296,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          lean --run tools/check.lean --tests > "$RUNNER_TEMP/tests"
+          lean --run tools/check.lean --list-forbidden-tests > "$RUNNER_TEMP/tests"
           if [ -s "$RUNNER_TEMP/tests" ]; then
             echo "The listing of tests is not empty; lean-intent establishes its claims by proof:"
             cat "$RUNNER_TEMP/tests"

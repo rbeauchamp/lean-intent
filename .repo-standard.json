@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/rbeauchamp/repo-standard/main/schema/repo-standard.schema.json",
+  "schema_version": 1,
+  "standard_version": "0.1.0",
+  "repository": "rbeauchamp/lean-intent",
+  "universal_core": {
+    "enforced": true,
+    "default_branch": "main",
+    "root_contract": "INTENT.md"
+  },
+  "profile": {
+    "visibility": "public-oss",
+    "collaboration": "shared-pr-only",
+    "verification": "lean-core-proved",
+    "surface": "plugin"
+  },
+  "traits": {
+    "openssf_scorecard": false,
+    "actions_allowlist_mode": "github-owned-only",
+    "codeql_default_setup": true,
+    "custom_social_preview": true,
+    "allow_auto_merge": true,
+    "require_code_owner_review": false,
+    "tests_as_evidence_policy": "forbid",
+    "regula_mode": "out-of-tree",
+    "lean_no_comments": true,
+    "lean_intent_mode": "none",
+    "plugin_layout": "root-manifest-skills-only",
+    "root_agents_md": "forbidden",
+    "semver_releases": true,
+    "slsa_provenance": false,
+    "vendored_third_party": false,
+    "self_hosted_macos_runner": false,
+    "ci_heavy_budget_minutes": 10,
+    "community_docs": "standard"
+  },
+  "exceptions": []
+}
