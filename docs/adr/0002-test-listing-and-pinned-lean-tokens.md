@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-`lean-intent` forbids tests as correctness evidence (`test_policy: forbid`; `.vandv.yaml`, `verify.tests_as_evidence.policy: forbid`). A test is code whose verdict comes from running code on chosen inputs rather than from a proof or type-check over every input. The validation pipeline needs a deterministic read-only listing of every forbidden test command in the repository (`lean --run tools/check.lean --list-forbidden-tests`, with backward-compatible alias `--tests` retained for `.vandv.yaml` `verify.tests_as_evidence.list_command` historical base-commit comparisons and CI, proved equivalent by `Check.parseMainArgs_listForbiddenTests_iff`), returning empty stdout with exit `0` when none exist and failing loudly whenever a file cannot be analyzed. Despite its legacy `--tests` flag name, this mode is strictly a forbidden-test lister enforcing zero tests — never a test runner or self-check suite.
+`lean-intent` forbids tests as correctness evidence (`test_policy: forbid`; `.vandv.yaml`, `verify.tests_as_evidence.policy: forbid`). A test is code whose verdict comes from running code on chosen inputs rather than from a proof or type-check over every input. The validation pipeline needs a deterministic read-only listing of every forbidden test command in the repository (`lean --run tools/check.lean --list-forbidden-tests`, with backward-compatible alias `--tests` retained by `tools/check.lean`, proved equivalent by `Check.parseMainArgs_listForbiddenTests_iff`), returning empty stdout with exit `0` when none exist and failing loudly whenever a file cannot be analyzed. Despite its legacy `--tests` flag name, this mode is strictly a forbidden-test lister enforcing zero tests — never a test runner or self-check suite.
 
 ## Decision
 

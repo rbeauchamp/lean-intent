@@ -3,19 +3,22 @@
 # ships as pure Lean source with zero external Lake dependencies and no prebuilt release binaries,
 # so no artifact upload/download or third-party release action is used.
 #
-# Permissions stay read-only at workflow level (`contents: read`), with `contents: write` scoped
-# solely to `publish-release`. All actions are pinned by immutable 40-hex commit SHA with
+# Permissions stay empty at workflow level (`permissions: {}`), with `contents: read` scoped to
+# `verify-check` and `contents: write` plus `timeout-minutes: 15` scoped solely to
+# `publish-release`. All actions are pinned by immutable 40-hex commit SHA with
 # `persist-credentials: false`, and `publish-release` verifies `GITHUB_REF_TYPE`, `GITHUB_REF_NAME`
 # (strict SemVer `v<MAJOR.MINOR.PATCH>` with no leading zeros), valid tag ref format, checkout
 # `HEAD`, `refs/remotes/origin/main` ancestry (populating missing/non-commit
-# `refs/remotes/origin/main` from `origin`'s verified exact `refs/heads/main`), and exact remote tag
-# binding (`git ls-remote` + `git fetch --no-tags` + `FETCH_HEAD` exact-ref/OID check) with
-# `FETCH_HEAD^{commit}` peeling before calling `gh release create --notes "" --verify-tag` (empty
-# notes, no auto-generated changelog). Because `gh release create` publishes by tag name
-# (`--verify-tag` checks existence only) and GitHub's immutable-release protection starts at
-# publication, preventing tag updates or deletions between verification and publication depends on
-# GitHub repository ruleset protection for `v*` tags (the active `release-tags` ruleset covers
-# `refs/tags/v*`).
+# `refs/remotes/origin/main` from `origin`'s verified exact `refs/heads/main`), exact remote
+# annotated-tag binding (`git ls-remote` + `git fetch --no-tags` + `FETCH_HEAD` exact-ref/OID check
+# + `git cat-file -t FETCH_HEAD == tag` + `FETCH_HEAD^{commit} == GITHUB_SHA`), and explicit GitHub
+# Git Tags API cryptographic signature verification (`git/ref/tags/<tag>` -> `git/tags/<sha>`
+# confirming `.verification.verified == true` and resolved commit == `GITHUB_SHA`) before calling
+# `gh release create --notes "" --verify-tag` (empty notes, no auto-generated changelog). Because
+# `gh release create` publishes by tag name (`--verify-tag` checks existence only) and GitHub's
+# immutable-release protection starts at publication, preventing tag updates or deletions between
+# verification and publication depends on GitHub repository ruleset protection for `v*` tags (the
+# active `release-tags` ruleset covers `refs/tags/v*`).
 name: Release
 
 on:
@@ -23,18 +26,24 @@ on:
     tags:
       - 'v*'
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   verify-check:
     name: Verify Checks
     uses: ./.github/workflows/check.yml
+    permissions:
+      contents: read
 
   publish-release:
     name: Publish GitHub Release
     needs: verify-check
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -79,7 +88,7 @@ jobs:
             git update-ref --no-deref refs/remotes/origin/main "$MAIN_COMMIT"
           fi
 
-      - name: Verify tag ancestry and publish GitHub Release
+      - name: Verify signed tag, ancestry, and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -89,6 +98,14 @@ jobs:
           HEAD_SHA="$(git rev-parse HEAD)"
           if [ "${GITHUB_REF_TYPE:-}" != "tag" ] || [ -z "$TAG" ] || [ -z "${GITHUB_SHA:-}" ]; then
             echo "Expected tag push with GITHUB_REF_NAME and GITHUB_SHA set" >&2
+            exit 1
+          fi
+          if [[ ! "${GITHUB_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Expected 40-hex GITHUB_SHA, got '${GITHUB_SHA}'" >&2
+            exit 1
+          fi
+          if [[ ! "${GITHUB_REPOSITORY:-}" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+            echo "Invalid GITHUB_REPOSITORY identifier: '${GITHUB_REPOSITORY:-}'" >&2
             exit 1
           fi
           SEMVER_TAG_RE='^v(0|[123456789][0123456789]*)\.(0|[123456789][0123456789]*)\.(0|[123456789][0123456789]*)$'
@@ -118,7 +135,7 @@ jobs:
               TAG_COUNT=$((TAG_COUNT + 1))
             fi
           done <<< "$LS_REMOTE_OUT"
-          if [ "$TAG_COUNT" -ne 1 ] || [ -z "$TAG_OID" ]; then
+          if [ "$TAG_COUNT" -ne 1 ] || [[ ! "$TAG_OID" =~ ^[0-9a-f]{40}$ ]]; then
             echo "Expected unique ${EXACT_REF} on origin" >&2
             exit 1
           fi
@@ -135,9 +152,41 @@ jobs:
             echo "Fetched object did not resolve from exact ${EXACT_REF}" >&2
             exit 1
           fi
+          FETCH_TYPE="$(git cat-file -t FETCH_HEAD)"
+          if [ "$FETCH_TYPE" != "tag" ]; then
+            echo "Expected annotated tag object for ${EXACT_REF}, got Git object type '${FETCH_TYPE}'" >&2
+            exit 1
+          fi
           REMOTE_COMMIT="$(git rev-parse --verify 'FETCH_HEAD^{commit}')"
           if [ "$REMOTE_COMMIT" != "${GITHUB_SHA}" ]; then
             echo "Remote tag '${TAG}' resolves to commit:${REMOTE_COMMIT}, expected commit:${GITHUB_SHA}" >&2
+            exit 1
+          fi
+          REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
+          if ! printf '%s' "$REF_JSON" | jq -e 'type == "object"' >/dev/null; then
+            echo "GitHub API tag ref lookup for ${TAG} did not return a single ref object" >&2
+            exit 1
+          fi
+          API_REF_NAME="$(printf '%s' "$REF_JSON" | jq -r '.ref')"
+          API_OBJ_TYPE="$(printf '%s' "$REF_JSON" | jq -r '.object.type')"
+          API_OBJ_SHA="$(printf '%s' "$REF_JSON" | jq -r '.object.sha')"
+          if [ "$API_REF_NAME" != "$EXACT_REF" ] || [ "$API_OBJ_TYPE" != "tag" ] || [ "$API_OBJ_SHA" != "$TAG_OID" ]; then
+            echo "GitHub API tag ref mismatch for ${TAG}: ref=${API_REF_NAME} type=${API_OBJ_TYPE} sha=${API_OBJ_SHA} (expected ${EXACT_REF} tag:${TAG_OID})" >&2
+            exit 1
+          fi
+          TAG_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${TAG_OID}")"
+          if ! printf '%s' "$TAG_JSON" | jq -e 'type == "object"' >/dev/null; then
+            echo "GitHub API tag object lookup for ${TAG_OID} did not return an object" >&2
+            exit 1
+          fi
+          API_TAG_NAME="$(printf '%s' "$TAG_JSON" | jq -r '.tag')"
+          API_TAG_SHA="$(printf '%s' "$TAG_JSON" | jq -r '.sha')"
+          VERIFIED_BOOL="$(printf '%s' "$TAG_JSON" | jq -r 'if (.verification | type == "object") and (.verification.verified == true) then "true" else "false" end')"
+          VERIFY_REASON="$(printf '%s' "$TAG_JSON" | jq -r '.verification.reason // ""')"
+          TARGET_TYPE="$(printf '%s' "$TAG_JSON" | jq -r '.object.type')"
+          TARGET_SHA="$(printf '%s' "$TAG_JSON" | jq -r '.object.sha')"
+          if [ "$API_TAG_NAME" != "$TAG" ] || [ "$API_TAG_SHA" != "$TAG_OID" ] || [ "$VERIFIED_BOOL" != "true" ] || [ "$TARGET_TYPE" != "commit" ] || [ "$TARGET_SHA" != "${GITHUB_SHA}" ]; then
+            echo "GitHub API tag signature verification failed for ${TAG} (${TAG_OID}): tag=${API_TAG_NAME} sha=${API_TAG_SHA} verified=${VERIFIED_BOOL} reason=${VERIFY_REASON} target=${TARGET_TYPE}:${TARGET_SHA} (expected commit:${GITHUB_SHA})" >&2
             exit 1
           fi
           gh release create "$TAG" --repo "${GITHUB_REPOSITORY}" --title "$TAG" --notes "" --verify-tag

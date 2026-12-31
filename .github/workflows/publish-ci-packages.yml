@@ -2,12 +2,19 @@
 # Packages (`ghcr.io/<owner>/lean-intent-build`), after the repository passes
 # `.github/workflows/check.yml`.
 #
-# Triggers are strictly restricted to protected `main` pushes, `v*` tag pushes, and manual
-# `workflow_dispatch` (optionally naming an existing SemVer release tag on `origin` so already-cut
-# tags such as `v0.5.0` can be backfilled from `main`). This workflow never runs on `pull_request`
-# or `pull_request_target`, so pull requests can never obtain `packages: write`, `id-token: write`,
-# or `attestations: write`. Even under `workflow_dispatch`, the job refuses to publish any
-# dispatched commit or target tag commit that is not an ancestor of `origin`'s verified
+# Triggers are strictly restricted to protected `main` pushes touching package-affecting paths
+# (`LeanIntent/**`, `LeanIntent.lean`, `lakefile.toml`, `lake-manifest.json`, `lean-toolchain`,
+# `.github/workflows/publish-ci-packages.yml`, `.github/workflows/check.yml`), `v*` tag pushes
+# (GitHub Actions ignores `paths:` for tag pushes so release tags always publish cleanly), and
+# manual `workflow_dispatch` (optionally naming an existing SemVer release tag on `origin` so
+# already-cut tags such as `v0.5.0` can be backfilled from `main`). Docs, skills, governance,
+# worked-example, and CLI-only commits on `main` therefore skip redundant OCI package rebuilds.
+# Permissions stay empty at workflow level (`permissions: {}`), with `contents: read` scoped to
+# `verify-check` and `contents: read`, `packages: write`, `id-token: write`, and
+# `attestations: write` scoped solely to `publish-package`. This workflow never runs on
+# `pull_request` or `pull_request_target`, so pull requests can never obtain `packages: write`,
+# `id-token: write`, or `attestations: write`. Even under `workflow_dispatch`, the job refuses to
+# publish any dispatched commit or target tag commit that is not an ancestor of `origin`'s verified
 # `refs/heads/main`.
 #
 # All actions are GitHub-owned (`actions/*`) and pinned by immutable 40-hex commit SHA (with
@@ -33,6 +40,14 @@ on:
       - main
     tags:
       - 'v*'
+    paths:
+      - 'LeanIntent/**'
+      - 'LeanIntent.lean'
+      - 'lakefile.toml'
+      - 'lake-manifest.json'
+      - 'lean-toolchain'
+      - '.github/workflows/publish-ci-packages.yml'
+      - '.github/workflows/check.yml'
   workflow_dispatch:
     inputs:
       tag:
@@ -45,8 +60,7 @@ on:
         default: ''
         type: string
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: publish-ci-packages-${{ github.sha }}
@@ -56,6 +70,8 @@ jobs:
   verify-check:
     name: Verify Checks
     uses: ./.github/workflows/check.yml
+    permissions:
+      contents: read
 
   publish-package:
     name: Publish GHCR Build Package
@@ -357,11 +373,13 @@ jobs:
           chmod 700 "$STAGE_DIR"
 
           # Refuse any symbolic links or special files under packaged directories.
-          if find .lake/build/lib .lake/build/ir -type l | grep -q .; then
+          SYMLINKS="$(find .lake/build/lib .lake/build/ir -type l)"
+          if [ -n "$SYMLINKS" ]; then
             echo "Refusing to package symbolic links under .lake/build" >&2
             exit 1
           fi
-          if find .lake/build/lib .lake/build/ir ! -type d ! -type f | grep -q .; then
+          SPECIAL_FILES="$(find .lake/build/lib .lake/build/ir ! -type d ! -type f)"
+          if [ -n "$SPECIAL_FILES" ]; then
             echo "Refusing to package non-regular files under .lake/build" >&2
             exit 1
           fi
